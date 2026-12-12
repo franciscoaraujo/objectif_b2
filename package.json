@@ -16,6 +16,8 @@
     "db:migrate:hml": "node --env-file=.env.hml.local scripts/migrate.mjs"
   },
   "dependencies": {
+    "@clerk/localizations": "^4.29.4",
+    "@clerk/nextjs": "^7.14.0",
     "@material/web": "^2.5.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
@@ -23,6 +25,8 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "recharts": "^3.10.1",
+    "tesseract.js": "^7.0.0",
+    "unpdf": "^3.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

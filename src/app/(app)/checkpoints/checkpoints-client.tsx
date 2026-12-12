@@ -7,6 +7,7 @@ import { ConfirmDelete } from "@/components/confirm-delete";
 import { Chip, EmptyState, SectionTitle } from "@/components/layout-parts";
 import { Icon } from "@/components/icon";
 import { CHECKPOINT_TYPE_LABEL } from "@/lib/labels";
+import { nclcForScore, type TcfSkill } from "@/lib/tcf-scale";
 import { diffDays, formatBR } from "@/lib/dates";
 import type { Checkpoint, MockExam } from "@/lib/types";
 
@@ -88,10 +89,10 @@ export function CheckpointsClient({
                       {e.checkpoint_id ? (cpById.get(e.checkpoint_id)?.title ?? "—") : "Avulso"}
                       {e.notes && <p className="max-w-56 truncate text-on-surface-variant type-body-small">{e.notes}</p>}
                     </td>
-                    <td className="px-2 py-2 text-right">{e.co ?? "—"}</td>
-                    <td className="px-2 py-2 text-right">{e.ce ?? "—"}</td>
-                    <td className="px-2 py-2 text-right">{e.ee ?? "—"}</td>
-                    <td className="px-2 py-2 text-right">{e.eo ?? "—"}</td>
+                    <ScoreCell skill="CO" value={e.co} />
+                    <ScoreCell skill="CE" value={e.ce} />
+                    <ScoreCell skill="EE" value={e.ee} />
+                    <ScoreCell skill="EO" value={e.eo} />
                     <td className="pr-2">
                       <div className="flex justify-end">
                         <IconButton icon="edit" label="Editar notas" onClick={() => openExam(e)} />
@@ -146,6 +147,20 @@ export function CheckpointsClient({
         )}
       </Dialog>
     </>
+  );
+}
+
+function ScoreCell({ skill, value }: { skill: TcfSkill; value: number | null }) {
+  const res = nclcForScore(skill, value);
+  return (
+    <td className="px-2 py-2 text-right">
+      <div>{value ?? "—"}</div>
+      {res && (
+        <span className={`type-label-small ${res.meetsNclc7 ? "text-[#0f3a14]" : "text-on-surface-variant"}`}>
+          {res.label} ({res.cefr})
+        </span>
+      )}
+    </td>
   );
 }
 

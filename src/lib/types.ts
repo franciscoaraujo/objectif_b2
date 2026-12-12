@@ -100,3 +100,139 @@ export type Profile = {
   exam_date: string | null;
   weekly_goal_min: number;
 };
+
+export type StudySource = {
+  id: string;
+  title: string;
+  file_name: string;
+  file_size: number;
+  page_count: number;
+  extracted_text: string;
+  pages_json?: string[] | null;
+  selected: boolean;
+  created_at: string;
+};
+
+export type StudyAiPlanStep = {
+  week_label: string;
+  topic: string;
+  skill: Skill;
+  duration_min: number;
+  activity: string;
+  source_ref: string;
+};
+
+export type StudyAiPlanData = {
+  summary: string;
+  key_topics: string[];
+  steps: StudyAiPlanStep[];
+  tcf_tips: string[];
+};
+
+export type StudyAiPlan = {
+  id: string;
+  title: string;
+  goal: string;
+  source_ids: string[];
+  plan_json: StudyAiPlanData;
+  created_at: string;
+};
+
+export type StudyAiMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  source_titles: string[];
+  created_at: string;
+};
+
+export type AiProvider = "gemini" | "openai" | "anthropic" | "openai_compatible";
+
+export type AiSettingPublic = {
+  id: string;
+  provider: AiProvider;
+  label: string;
+  model: string;
+  has_key: boolean;
+  key_hint: string | null;
+  base_url: string | null;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type ExerciseMode = "qcm" | "co" | "ee" | "eo";
+
+export type QcmQuestion = {
+  id: string;
+  passage?: string;
+  question: string;
+  options: string[];
+  correct_index: number;
+  explanation: string;
+  source_ref?: string;
+};
+
+export type QcmContent = {
+  instructions: string;
+  questions: QcmQuestion[];
+  vocabulary?: { word: string; gender: WordGender; translation: string; example?: string }[];
+};
+
+export type CoContent = {
+  instructions: string;
+  audio_title: string;
+  audio_script: string;
+  questions: QcmQuestion[];
+  vocabulary?: { word: string; gender: WordGender; translation: string; example?: string }[];
+};
+
+export type EeContent = {
+  tache: 1 | 2 | 3;
+  prompt_fr: string;
+  instructions_pt: string;
+  min_words: number;
+  max_words: number;
+  criteria: string[];
+  useful_expressions: string[];
+};
+
+export type EoContent = {
+  tache: 1 | 2 | 3;
+  prep_seconds: number;
+  speak_seconds: number;
+  prompt_fr: string;
+  instructions_pt: string;
+  idea_outline: string[];
+  b2_connectors: string[];
+};
+
+export type EeEvaluation = {
+  text: string;
+  word_count: number;
+  score: number;
+  nclc_label: string;
+  feedback_pt: string;
+  corrected_text: string;
+  errors: { category: ErrorCategory; wrong: string; correct: string; explanation: string }[];
+};
+
+export type QcmSubmission = {
+  answers: number[];
+  correct_count: number;
+  total: number;
+};
+
+export type StudyExercise = {
+  id: string;
+  title: string;
+  mode: ExerciseMode;
+  level: CefrLevel;
+  skill: Skill;
+  source_ids: string[];
+  page_range: string | null;
+  content_json: QcmContent | CoContent | EeContent | EoContent;
+  submission_json: QcmSubmission | EeEvaluation | { notes: string } | null;
+  score: number | null;
+  completed_at: string | null;
+  created_at: string;
+};

@@ -17,7 +17,8 @@ import {
   weekdayOf,
 } from "@/lib/dates";
 import { SKILL_ICON, SKILL_LABEL, CHECKPOINT_TYPE_LABEL } from "@/lib/labels";
-import type { BlockCompletion, Checkpoint, Phase, StudySession, WeeklyBlock } from "@/lib/types";
+import { NCLC7_THRESHOLD, nclcForScore, type TcfSkill } from "@/lib/tcf-scale";
+import type { BlockCompletion, Checkpoint, MockExam, Phase, StudySession, WeeklyBlock } from "@/lib/types";
 import { Chip, EmptyState, PageHeader, SectionTitle, Surface } from "@/components/layout-parts";
 import { Icon } from "@/components/icon";
 import { Progress } from "@/components/ui";
@@ -35,13 +36,15 @@ export default async function HomePage() {
   const week = Math.min(Math.max(rawWeek, 1), TOTAL_WEEKS);
   const weekdayToday = weekdayOf(today);
 
-  const [phases, checkpoints, sessions, blocks, completions] = await Promise.all([
+  const [phases, checkpoints, sessions, blocks, completions, latestExams] = await Promise.all([
     supabase.from("phases").select("*").order("week_start").then(must<Phase[]>),
     supabase.from("checkpoints").select("*").order("date").then(must<Checkpoint[]>),
     supabase.from("study_sessions").select("*").gte("date", monday).lte("date", addDays(monday, 6)).then(must<StudySession[]>),
     supabase.from("weekly_blocks").select("*").eq("weekday", weekdayToday).order("position").then(must<WeeklyBlock[]>),
     supabase.from("block_completions").select("*").eq("week_start_date", monday).then(must<BlockCompletion[]>),
+    supabase.from("mock_exams").select("*").order("date", { ascending: false }).limit(1).then(must<MockExam[]>),
   ]);
+  const latestExam = latestExams[0] ?? null;
 
   const phase = phaseForWeek(phases, week);
   const weekMin = sessions.reduce((s, x) => s + x.duration_min, 0);
@@ -201,6 +204,49 @@ export default async function HomePage() {
               )}
             </section>
           )}
+
+          <section>
+            <SectionTitle
+              action={
+                <Link href="/checkpoints" className="text-primary type-label-large hover:underline">
+                  Simulados
+                </Link>
+              }
+            >
+              Prontidão NCLC 7
+            </SectionTitle>
+            <Surface tone="container">
+              <div className="grid grid-cols-2 gap-2">
+                {(["CO", "CE", "EE", "EO"] as TcfSkill[]).map((sk) => {
+                  const score = latestExam ? latestExam[sk.toLowerCase() as "co" | "ce" | "ee" | "eo"] : null;
+                  const res = nclcForScore(sk, score);
+                  return (
+                    <div key={sk} className="rounded-xl bg-surface-container-lowest p-2.5">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="type-label-medium text-on-surface-variant">{sk}</span>
+                        {res ? (
+                          <Chip tone={res.meetsNclc7 ? "success" : "warn"}>{res.label}</Chip>
+                        ) : (
+                          <span className="type-label-small text-on-surface-variant">meta {NCLC7_THRESHOLD[sk]}</span>
+                        )}
+                      </div>
+                      <p className="mt-1 type-title-medium tabular">{score ?? "—"}</p>
+                    </div>
+                  );
+                })}
+              </div>
+              <Link
+                href="/material-ia"
+                className="mt-3 flex items-center justify-between rounded-xl bg-primary-container px-3 py-2 text-on-primary-container type-label-large hover:opacity-90"
+              >
+                <span className="flex items-center gap-2">
+                  <Icon name="auto_awesome" size={18} />
+                  Praticar com PDF e IA
+                </span>
+                <Icon name="arrow_forward" size={18} />
+              </Link>
+            </Surface>
+          </section>
         </div>
       </div>
     </>

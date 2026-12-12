@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Roboto_Flex } from "next/font/google";
+import { ClerkProvider } from "@clerk/nextjs";
+import { ptBR } from "@clerk/localizations";
 import "./globals.css";
 import { MaterialWebLoader } from "@/components/md-loader";
 
@@ -33,10 +35,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="min-h-dvh font-sans">
-        <MaterialWebLoader />
-        {children}
+        <ClerkProvider
+          localization={ptBR}
+          afterSignOutUrl="/conheca"
+          appearance={{
+            variables: {
+              colorPrimary: "#1F4FA0",
+            },
+            elements: {
+              formButtonPrimary: "bg-[#1F4FA0] hover:bg-[#194083] text-sm !shadow-none",
+            },
+          }}
+        >
+          <MaterialWebLoader />
+          {children}
+        </ClerkProvider>
       </body>
     </html>
   );
 }
-

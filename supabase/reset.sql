@@ -7,6 +7,11 @@
 -- (ou cole os arquivos de supabase/migrations em ordem).
 
 drop table if exists
+  public.study_exercises,
+  public.ai_settings,
+  public.study_ai_messages,
+  public.study_ai_plans,
+  public.study_sources,
   public.block_completions,
   public.weekly_blocks,
   public.study_sessions,

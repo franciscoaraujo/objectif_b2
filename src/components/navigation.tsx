@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { SignOutButton, UserButton } from "@clerk/nextjs";
 import { Icon } from "./icon";
 import { Flags, MapleLeaf } from "./flags";
-import { signOut } from "@/app/login/actions";
 import { ALL_ITEMS, type NavItem } from "@/lib/nav";
 
 const BAR_ITEMS: NavItem[] = [
@@ -14,7 +14,16 @@ const BAR_ITEMS: NavItem[] = [
   ALL_ITEMS[4],
   { href: "/mais", label: "Mais", icon: "apps" },
 ];
-const MORE_HREFS = ["/mais", "/livros", "/estatisticas", "/erros", "/vocabulario"];
+const MORE_HREFS = [
+  "/mais",
+  "/livros",
+  "/material-ia",
+  "/configuracoes-ia",
+  "/estatisticas",
+  "/erros",
+  "/vocabulario",
+  "/tutorial",
+];
 
 /* Mesmas cores da página de vendas */
 const NAVY = "bg-[#0b1d45]";
@@ -127,16 +136,9 @@ export function NavigationRail() {
           </Link>
         );
       })}
-      <form action={signOut} className="mt-auto">
-        <button
-          type="submit"
-          aria-label="Sair"
-          title="Sair"
-          className="flex h-10 w-10 items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-white"
-        >
-          <Icon name="logout" />
-        </button>
-      </form>
+      <div className="mt-auto">
+        <UserButton />
+      </div>
     </nav>
   );
 }
@@ -191,18 +193,21 @@ export function NavigationDrawer({ email }: { email: string }) {
         </ul>
 
         <div className="mt-auto rounded-2xl border border-white/10 bg-white/5 p-4">
-          <p className="truncate text-white/70 type-body-small" title={email}>
-            {email}
-          </p>
-          <form action={signOut}>
+          <div className="flex items-center gap-3">
+            <UserButton />
+            <p className="min-w-0 flex-1 truncate text-white/80 type-body-small" title={email}>
+              {email}
+            </p>
+          </div>
+          <SignOutButton redirectUrl="/conheca">
             <button
-              type="submit"
-              className="mt-2 flex h-9 items-center gap-2 rounded-full pr-3 text-[#ff7b70] type-label-large hover:underline"
+              type="button"
+              className="mt-3 flex h-9 items-center gap-2 rounded-full pr-3 text-[#ff7b70] type-label-large hover:underline"
             >
               <Icon name="logout" size={20} />
               Sair
             </button>
-          </form>
+          </SignOutButton>
         </div>
       </div>
     </nav>

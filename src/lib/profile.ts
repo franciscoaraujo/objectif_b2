@@ -1,14 +1,15 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { auth } from "@clerk/nextjs/server";
 import { createClient } from "@/lib/supabase/server";
 import { planEnd } from "@/lib/dates";
 import type { Profile } from "@/lib/types";
 
 /** Perfil do usuário logado, ou `null` se ele ainda não montou o plano (uma consulta por requisição). */
 export const findProfile = cache(async (): Promise<Profile | null> => {
+  const { userId } = await auth();
+  if (!userId) redirect("/sign-in");
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) redirect("/login");
   const { data, error } = await supabase
     .from("profiles")
     .select("user_id,plan_start,exam_date,weekly_goal_min")

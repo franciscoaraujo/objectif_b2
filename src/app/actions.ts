@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { auth } from "@clerk/nextjs/server";
 import { createClient } from "@/lib/supabase/server";
+import { testAiConfig } from "@/lib/ai";
 import { sm2, type Sm2Quality } from "@/lib/sm2";
 import { TOTAL_WEEKS, planWeek, todayISO } from "@/lib/dates";
 import { redirect } from "next/navigation";
@@ -27,10 +29,10 @@ const optInt = (min: number, max: number, label: string) =>
   );
 
 async function context() {
+  const { userId } = await auth();
+  if (!userId) throw new Error("Sessão expirada. Entre novamente.");
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) throw new Error("Sessão expirada. Entre novamente.");
-  return { supabase, userId: data.user.id };
+  return { supabase, userId };
 }
 
 function validationError(error: z.ZodError): ActionState {
@@ -387,7 +389,16 @@ export async function reviewWord(id: string, quality: number): Promise<ActionSta
 
 /* ───────── comum ───────── */
 async function simpleDelete(
-  table: "chapters" | "weekly_blocks" | "mock_exams" | "error_log" | "vocabulary",
+  table:
+    | "chapters"
+    | "weekly_blocks"
+    | "mock_exams"
+    | "error_log"
+    | "vocabulary"
+    | "study_sources"
+    | "study_ai_plans"
+    | "study_exercises"
+    | "ai_settings",
   id: string,
   paths: string[],
 ): Promise<ActionState> {
@@ -501,4 +512,316 @@ export async function saveCheckpointDate(_: ActionState, formData: FormData) {
     const { error } = await supabase.from("checkpoints").update({ date: d.date, week }).eq("id", d.id);
     return error ? fail(error) : null;
   });
+}
+
+/* ───────── Material IA (fontes PDF, planos e chat) ───────── */
+export async function toggleStudySource(id: string, selected: boolean): Promise<ActionState> {
+  const parsed = z.object({ id: z.uuid(), selected: z.boolean() }).safeParse({ id, selected });
+  if (!parsed.success) return { ok: false, message: "Dados inválidos." };
+  try {
+    const { supabase } = await context();
+    const { error } = await supabase.from("study_sources").update({ selected }).eq("id", id);
+    if (error) return { ok: false, message: error.message };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Erro inesperado." };
+  }
+  revalidatePath("/material-ia");
+  return { ok: true };
+}
+
+export async function deleteStudySource(id: string): Promise<ActionState> {
+  return simpleDelete("study_sources", id, ["/material-ia"]);
+}
+
+export async function deleteStudyAiPlan(id: string): Promise<ActionState> {
+  return simpleDelete("study_ai_plans", id, ["/material-ia"]);
+}
+
+export async function clearStudyAiChat(): Promise<ActionState> {
+  try {
+    const { supabase, userId } = await context();
+    const { error } = await supabase.from("study_ai_messages").delete().eq("user_id", userId);
+    if (error) return { ok: false, message: error.message };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Erro inesperado." };
+  }
+  revalidatePath("/material-ia");
+  return { ok: true };
+}
+
+export async function addAiStepToRoutine(input: {
+  weekday: number;
+  skill: (typeof SKILLS)[number];
+  duration_min: number;
+  description: string;
+}): Promise<ActionState> {
+  const parsed = blockSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Dados inválidos para bloco de rotina." };
+  try {
+    const { supabase } = await context();
+    const { data: last } = await supabase
+      .from("weekly_blocks")
+      .select("position")
+      .eq("weekday", parsed.data.weekday)
+      .order("position", { ascending: false })
+      .limit(1);
+    const { error } = await supabase.from("weekly_blocks").insert({
+      ...parsed.data,
+      description: parsed.data.description ?? "",
+      position: (last?.[0]?.position ?? 0) + 1,
+    });
+    if (error) return { ok: false, message: error.message };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Erro inesperado." };
+  }
+  revalidatePath("/rotina");
+  revalidatePath("/");
+  return { ok: true, message: "Adicionado à rotina semanal." };
+}
+
+/* ───────── Configurações de IA ───────── */
+const aiSettingSchema = z
+  .object({
+    id: optUuid,
+    provider: z.enum(["gemini", "openai", "anthropic", "openai_compatible"], { error: "Escolha o provedor." }),
+    label: z.string().trim().min(2, "Informe um nome.").max(80),
+    model: z.string().trim().min(2, "Informe o modelo.").max(120),
+    api_key: optText(400),
+    base_url: z.preprocess(
+      emptyToUndef,
+      z.string().trim().url("URL base inválida (inclua http:// ou https://).").max(300).optional(),
+    ),
+    is_active: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).default(false),
+  })
+  .refine((d) => d.provider !== "openai_compatible" || Boolean(d.base_url), {
+    path: ["base_url"],
+    message: "Informe a URL base para provedor compatível com OpenAI.",
+  });
+
+export async function saveAiSetting(_: ActionState, formData: FormData) {
+  return run(
+    formData,
+    aiSettingSchema,
+    ["/configuracoes-ia", "/material-ia"],
+    async ({ supabase, userId }, d: z.infer<typeof aiSettingSchema>) => {
+      const { id, api_key, base_url, is_active, ...rest } = d;
+
+      // Se é a primeira configuração do usuário, ativa automaticamente.
+      let shouldActivate = is_active;
+      if (!id && !shouldActivate) {
+        const { count } = await supabase.from("ai_settings").select("id", { count: "exact", head: true });
+        if ((count ?? 0) === 0) shouldActivate = true;
+      }
+
+      if (!id && rest.provider !== "openai_compatible" && !api_key) {
+        return { message: "Informe a chave de API (API Key) para este provedor." };
+      }
+
+      if (shouldActivate) {
+        await supabase.from("ai_settings").update({ is_active: false }).eq("user_id", userId);
+      }
+
+      const payload: Record<string, unknown> = {
+        ...rest,
+        base_url: base_url ?? null,
+        is_active: shouldActivate,
+        updated_at: new Date().toISOString(),
+      };
+      if (api_key) payload.api_key = api_key;
+
+      const { error } = id
+        ? await supabase.from("ai_settings").update(payload).eq("id", id)
+        : await supabase.from("ai_settings").insert({ ...payload, api_key: api_key ?? null });
+
+      return fail(error);
+    },
+  );
+}
+
+export async function activateAiSetting(id: string): Promise<ActionState> {
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) return { ok: false, message: "Identificador inválido." };
+  try {
+    const { supabase, userId } = await context();
+    await supabase.from("ai_settings").update({ is_active: false }).eq("user_id", userId);
+    const { error } = await supabase
+      .from("ai_settings")
+      .update({ is_active: true, updated_at: new Date().toISOString() })
+      .eq("id", id);
+    if (error) return { ok: false, message: error.message };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Erro inesperado." };
+  }
+  revalidatePath("/configuracoes-ia");
+  revalidatePath("/material-ia");
+  return { ok: true };
+}
+
+export async function deleteAiSetting(id: string): Promise<ActionState> {
+  return simpleDelete("ai_settings", id, ["/configuracoes-ia", "/material-ia"]);
+}
+
+export async function testAiSettingConnection(id: string): Promise<ActionState> {
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) return { ok: false, message: "Identificador inválido." };
+  try {
+    const { supabase } = await context();
+    const { data, error } = await supabase
+      .from("ai_settings")
+      .select("provider,label,model,api_key,base_url")
+      .eq("id", id)
+      .single<{
+        provider: "gemini" | "openai" | "anthropic" | "openai_compatible";
+        label: string;
+        model: string;
+        api_key: string | null;
+        base_url: string | null;
+      }>();
+    if (error || !data) return { ok: false, message: "Configuração não encontrada." };
+
+    const reply = await testAiConfig({
+      provider: data.provider,
+      label: data.label,
+      model: data.model,
+      apiKey: (data.api_key ?? "").trim(),
+      baseUrl: data.base_url,
+      source: "database",
+    });
+    return { ok: true, message: `Conexão OK (${data.model}): ${reply.slice(0, 60)}` };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Falha ao testar conexão." };
+  }
+}
+
+/* ───────── Exercícios IA & Integração pedagógica ───────── */
+export async function deleteStudyExercise(id: string): Promise<ActionState> {
+  return simpleDelete("study_exercises", id, ["/material-ia"]);
+}
+
+export async function saveQcmAttempt(
+  id: string,
+  answers: number[],
+  correctCount: number,
+  total: number,
+): Promise<ActionState> {
+  const parsed = z
+    .object({
+      id: z.uuid(),
+      answers: z.array(z.number().int().min(-1).max(3)),
+      correctCount: z.number().int().min(0),
+      total: z.number().int().min(1),
+    })
+    .safeParse({ id, answers, correctCount, total });
+  if (!parsed.success) return { ok: false, message: "Dados inválidos." };
+  try {
+    const { supabase } = await context();
+    const score = Math.round((correctCount / total) * 1000) / 100; // 0..10 ou %
+    const { error } = await supabase
+      .from("study_exercises")
+      .update({
+        submission_json: { answers, correct_count: correctCount, total },
+        score,
+        completed_at: new Date().toISOString(),
+      })
+      .eq("id", id);
+    if (error) return { ok: false, message: error.message };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Erro inesperado." };
+  }
+  revalidatePath("/material-ia");
+  return { ok: true };
+}
+
+export async function saveEoNotes(id: string, notes: string): Promise<ActionState> {
+  const parsed = z.object({ id: z.uuid(), notes: z.string().trim().max(4000) }).safeParse({ id, notes });
+  if (!parsed.success) return { ok: false, message: "Dados inválidos." };
+  try {
+    const { supabase } = await context();
+    const { error } = await supabase
+      .from("study_exercises")
+      .update({
+        submission_json: { notes: parsed.data.notes },
+        completed_at: new Date().toISOString(),
+      })
+      .eq("id", id);
+    if (error) return { ok: false, message: error.message };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Erro inesperado." };
+  }
+  revalidatePath("/material-ia");
+  return { ok: true, message: "Treino oral salvo." };
+}
+
+export async function quickAddErrorFromAi(input: {
+  category: z.infer<typeof errorSchema.shape.category>;
+  wrong: string;
+  correct: string;
+  explanation?: string;
+}): Promise<ActionState> {
+  const parsed = errorSchema.omit({ id: true }).safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  try {
+    const { supabase } = await context();
+    const { error } = await supabase.from("error_log").insert({
+      ...parsed.data,
+      explanation: parsed.data.explanation ?? null,
+    });
+    if (error) return { ok: false, message: error.message };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Erro inesperado." };
+  }
+  revalidatePath("/erros");
+  return { ok: true, message: "Enviado para o Caderno de erros." };
+}
+
+export async function quickAddVocabFromAi(input: {
+  word: string;
+  gender: "m" | "f" | "m_f" | "nenhum";
+  translation: string;
+  example?: string;
+}): Promise<ActionState> {
+  const parsed = wordSchema.omit({ id: true }).safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  try {
+    const { supabase } = await context();
+    const { error } = await supabase.from("vocabulary").insert({
+      ...parsed.data,
+      example: parsed.data.example ?? null,
+    });
+    if (error?.code === "23505") return { ok: false, message: "Essa palavra já está no seu vocabulário." };
+    if (error) return { ok: false, message: error.message };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Erro inesperado." };
+  }
+  revalidatePath("/vocabulario");
+  return { ok: true, message: "Adicionado ao Vocabulário (SM-2)." };
+}
+
+export async function logPracticeSession(input: {
+  skill: (typeof SKILLS)[number];
+  duration_min: number;
+  notes: string;
+}): Promise<ActionState> {
+  const parsed = z
+    .object({
+      skill: z.enum(SKILLS),
+      duration_min: z.number().int().min(1).max(600),
+      notes: z.string().trim().max(500),
+    })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Dados inválidos." };
+  try {
+    const { supabase } = await context();
+    const { error } = await supabase.from("study_sessions").insert({
+      date: todayISO(),
+      duration_min: parsed.data.duration_min,
+      skill: parsed.data.skill,
+      notes: parsed.data.notes || null,
+    });
+    if (error) return { ok: false, message: error.message };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Erro inesperado." };
+  }
+  ["/", "/sessoes", "/estatisticas"].forEach((p) => revalidatePath(p));
+  return { ok: true, message: "Sessão registrada no seu histórico." };
 }

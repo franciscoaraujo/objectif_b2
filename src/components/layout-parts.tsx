@@ -99,15 +99,18 @@ export function EmptyState({
   title,
   description,
   action,
+  tone = "default",
 }: {
   icon: string;
   title: string;
   description?: string;
   action?: React.ReactNode;
+  tone?: "default" | "success";
 }) {
+  const iconTone = tone === "success" ? "bg-[#d7ecd3] text-[#0f3a14]" : "bg-[#fde3e1] text-[#D52B1E]";
   return (
     <div className="flex flex-col items-center gap-2 rounded-[24px] border border-dashed border-outline-variant bg-surface-container-lowest px-6 py-12 text-center">
-      <span className="mb-2 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#fde3e1] text-[#D52B1E]">
+      <span className={`mb-2 flex h-16 w-16 items-center justify-center rounded-2xl ${iconTone}`}>
         <Icon name={icon} size={32} />
       </span>
       <p className="type-title-medium">{title}</p>

@@ -2,6 +2,7 @@ import { createClient, must } from "@/lib/queries";
 import { TOTAL_WEEKS, formatShort, hours, planWeek, todayISO } from "@/lib/dates";
 import { getProfile } from "@/lib/profile";
 import { SKILLS, SKILL_COLOR, SKILL_LABEL } from "@/lib/labels";
+import { nclcForScore } from "@/lib/tcf-scale";
 import type { MockExam, Skill } from "@/lib/types";
 import { EmptyState, PageHeader, SectionTitle, Surface } from "@/components/layout-parts";
 import { ExamChart, SkillHoursChart, WeeklyHoursChart } from "./charts";
@@ -43,6 +44,15 @@ export default async function StatsPage() {
   const examRows = exams.map((e) => ({ date: formatShort(e.date), CO: e.co, CE: e.ce, EE: e.ee, EO: e.eo }));
   const hasCoCe = exams.some((e) => e.co != null || e.ce != null);
   const hasEeEo = exams.some((e) => e.ee != null || e.eo != null);
+  const lastExam = exams[exams.length - 1];
+  const nclc7Count = lastExam
+    ? [
+        nclcForScore("CO", lastExam.co)?.meetsNclc7,
+        nclcForScore("CE", lastExam.ce)?.meetsNclc7,
+        nclcForScore("EE", lastExam.ee)?.meetsNclc7,
+        nclcForScore("EO", lastExam.eo)?.meetsNclc7,
+      ].filter(Boolean).length
+    : 0;
 
   return (
     <>
@@ -53,7 +63,7 @@ export default async function StatsPage() {
           ["Total estudado", `${hours(total)} h`],
           ["Média por semana", `${hours(avg)} h`],
           ["Semanas na meta", `${metWeeks}`],
-          ["Simulados e testes", `${exams.length}`],
+          ["Último simulado", exams.length ? `${nclc7Count}/4 NCLC 7+` : "Sem notas"],
         ].map(([l, v]) => (
           <Surface key={l} tone="container">
             <p className="text-on-surface-variant type-label-medium">{l}</p>
