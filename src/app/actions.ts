@@ -866,3 +866,44 @@ export async function logPracticeSession(input: {
   ["/", "/sessoes", "/estatisticas"].forEach((p) => revalidatePath(p));
   return { ok: true, message: "Sessão registrada no seu histórico." };
 }
+
+export async function recordSimulationScore(input: {
+  co?: number | null;
+  ce?: number | null;
+  ee?: number | null;
+  eo?: number | null;
+  notes?: string;
+}): Promise<ActionState> {
+  const parsed = z
+    .object({
+      co: z.number().int().min(0).max(699).nullable().optional(),
+      ce: z.number().int().min(0).max(699).nullable().optional(),
+      ee: z.number().min(0).max(20).nullable().optional(),
+      eo: z.number().min(0).max(20).nullable().optional(),
+      notes: z.string().trim().max(500).optional(),
+    })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Notas inválidas." };
+
+  const d = parsed.data;
+  if ([d.co, d.ce, d.ee, d.eo].every((v) => v == null)) {
+    return { ok: false, message: "Informe ao menos uma nota para registrar." };
+  }
+
+  try {
+    const { supabase } = await context();
+    const { error } = await supabase.from("mock_exams").insert({
+      date: todayISO(),
+      co: d.co ?? null,
+      ce: d.ce ?? null,
+      ee: d.ee != null ? Math.round(d.ee) : null,
+      eo: d.eo != null ? Math.round(d.eo) : null,
+      notes: d.notes ?? "Simulação TCF no portal",
+    });
+    if (error) return { ok: false, message: error.message };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Erro inesperado." };
+  }
+  ["/", "/checkpoints", "/estatisticas"].forEach((p) => revalidatePath(p));
+  return { ok: true, message: "Nota salva no histórico de simulados!" };
+}

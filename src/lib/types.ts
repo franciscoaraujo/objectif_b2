@@ -236,3 +236,39 @@ export type StudyExercise = {
   completed_at: string | null;
   created_at: string;
 };
+
+export type TcfSimAudioItem = {
+  id: string;
+  level: CefrLevel;
+  audio_title: string;
+  audio_script: string;
+  question: string;
+  options: string[];
+  correct_index: number;
+  explanation: string;
+};
+
+export type TcfSimSpeakTask = {
+  tache: 1 | 2 | 3;
+  prep_seconds: number;
+  speak_seconds: number;
+  prompt_fr: string;
+  context_pt: string;
+  b2_tips: string[];
+};
+
+export type TcfSimWriteTask = {
+  tache: 1 | 2 | 3;
+  min_words: number;
+  max_words: number;
+  prompt_fr: string;
+  instructions_pt: string;
+};
+
+export type TcfSimEvalResult = {
+  score: number;
+  nclc_label: string;
+  feedback_pt: string;
+  corrected_text: string;
+  errors: { category: ErrorCategory; wrong: string; correct: string; explanation: string }[];
+};

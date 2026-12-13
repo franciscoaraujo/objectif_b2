@@ -10,6 +10,7 @@ import { CHECKPOINT_TYPE_LABEL } from "@/lib/labels";
 import { nclcForScore, type TcfSkill } from "@/lib/tcf-scale";
 import { diffDays, formatBR } from "@/lib/dates";
 import type { Checkpoint, MockExam } from "@/lib/types";
+import { SimulationStudio } from "./simulation-studio";
 
 type Draft = Partial<MockExam>;
 
@@ -17,11 +18,14 @@ export function CheckpointsClient({
   checkpoints,
   exams,
   today,
+  aiConfigured,
 }: {
   checkpoints: Checkpoint[];
   exams: MockExam[];
   today: string;
+  aiConfigured: boolean;
 }) {
+  const [tab, setTab] = useState<"simulacao" | "historico">("simulacao");
   const [dlg, setDlg] = useState<{ open: boolean; draft: Draft; key: number }>({ open: false, draft: {}, key: 0 });
   const openExam = (draft: Draft = {}) => setDlg((d) => ({ open: true, draft, key: d.key + 1 }));
   const close = () => setDlg((d) => ({ ...d, open: false }));
@@ -32,7 +36,35 @@ export function CheckpointsClient({
 
   return (
     <>
-      <section>
+      <div role="tablist" aria-label="Seções de simulação" className="mb-6 flex border-b border-outline-variant">
+        {(
+          [
+            ["simulacao", "Ambiente de Simulação", "assignment"],
+            ["historico", "Checkpoints e notas", "flag"],
+          ] as const
+        ).map(([id, label, icon]) => (
+          <button
+            key={id}
+            role="tab"
+            type="button"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`relative flex h-12 flex-1 items-center justify-center gap-2 type-title-small sm:flex-none sm:px-6 ${
+              tab === id ? "text-primary" : "text-on-surface-variant hover:bg-surface-container-low"
+            }`}
+          >
+            <Icon name={icon} size={18} />
+            {label}
+            {tab === id && <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-t bg-primary" />}
+          </button>
+        ))}
+      </div>
+
+      {tab === "simulacao" ? (
+        <SimulationStudio aiConfigured={aiConfigured} />
+      ) : (
+        <>
+          <section>
         <SectionTitle>Calendário do plano</SectionTitle>
         {checkpoints.length === 0 ? (
           <EmptyState icon="flag" title="Nenhum checkpoint cadastrado" />
@@ -146,6 +178,8 @@ export function CheckpointsClient({
           </ActionForm>
         )}
       </Dialog>
+        </>
+      )}
     </>
   );
 }

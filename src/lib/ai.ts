@@ -13,6 +13,10 @@ import type {
   Skill,
   StudyAiPlanData,
   StudySource,
+  TcfSimAudioItem,
+  TcfSimEvalResult,
+  TcfSimSpeakTask,
+  TcfSimWriteTask,
   WordGender,
 } from "./types";
 
@@ -637,5 +641,186 @@ Regras: "score" é um número de 0 a 20 (pode usar .5); "category" deve ser um d
       correct: String(e?.correct ?? "").trim(),
       explanation: String(e?.explanation ?? "").trim(),
     })).filter((e) => e.wrong && e.correct),
+  };
+}
+
+export async function generateTcfSimulationSection(args: {
+  section: "co" | "eo" | "ee";
+  level: CefrLevel;
+  sources?: Pick<StudySource, "title" | "page_count" | "extracted_text" | "pages_json">[];
+}): Promise<
+  | { section: "co"; items: TcfSimAudioItem[] }
+  | { section: "eo"; tasks: TcfSimSpeakTask[] }
+  | { section: "ee"; tasks: TcfSimWriteTask[] }
+> {
+  const refBlock = args.sources?.length
+    ? `\nInspire-se quando útil nos materiais de estudo do aluno abaixo:\n${buildSourcesContext(args.sources)}`
+    : "\nUse temas autênticos da vida cotidiana, trabalho, serviços e sociedade no Canadá/França (formato oficial TCF Canada).";
+
+  if (args.section === "co") {
+    const prompt = `Você é examinador oficial do TCF Canada criando uma sessão simulada de Compréhension Orale (CO) com progressão até o nível ${args.level}.
+Gere 5 faixas de áudio independentes e curtas (cada áudio de 45 a 110 palavras em francês natural, variando entre diálogos, avisos, entrevistas e trechos de rádio), cada uma com 1 questão QCM de 4 opções (A–D).
+${refBlock}
+
+Retorne APENAS um JSON válido:
+{
+  "items": [
+    {
+      "id": "co1",
+      "level": "A2",
+      "audio_title": "Título curto em francês",
+      "audio_script": "Texto exato que será falado em francês.",
+      "question": "Pergunta em francês sobre o áudio",
+      "options": ["Opção A", "Opção B", "Opção C", "Opção D"],
+      "correct_index": 0,
+      "explanation": "Explicação objetiva em português."
+    }
+  ]
+}`;
+    const parsed = JSON.parse(extractJsonBlock(await runPrompt(prompt, true))) as { items?: Record<string, unknown>[] };
+    const items = (Array.isArray(parsed.items) ? parsed.items : []).slice(0, 6).map((it, i) => {
+      const opts = Array.isArray(it?.options) ? it.options.slice(0, 4).map(String) : ["A", "B", "C", "D"];
+      while (opts.length < 4) opts.push("—");
+      const lvl = (["A1", "A2", "B1", "B2"].includes(String(it?.level)) ? it.level : args.level) as CefrLevel;
+      return {
+        id: String(it?.id ?? `co${i + 1}`),
+        level: lvl,
+        audio_title: String(it?.audio_title ?? `Extrait ${i + 1}`),
+        audio_script: String(it?.audio_script ?? ""),
+        question: String(it?.question ?? ""),
+        options: opts,
+        correct_index: Math.min(3, Math.max(0, Number(it?.correct_index) || 0)),
+        explanation: String(it?.explanation ?? ""),
+      };
+    });
+    return { section: "co", items };
+  }
+
+  if (args.section === "eo") {
+    const prompt = `Você é examinador oficial do TCF Canada montando uma sessão completa de Expression Orale (EO) com as 3 Tâches oficiais, calibrada para o nível-alvo ${args.level}.
+- Tâche 1 (120s fala, 0s prep): Entretien dirigé (perguntas pessoais, rotina, projetos).
+- Tâche 2 (210s fala, 120s prep): Exercice en interaction (o candidato deve fazer perguntas sobre uma situação prática).
+- Tâche 3 (270s fala, 0s prep): Expression d'un point de vue (tema argumentativo de sociedade).
+${refBlock}
+
+Retorne APENAS um JSON válido:
+{
+  "tasks": [
+    {
+      "tache": 1,
+      "prep_seconds": 0,
+      "speak_seconds": 120,
+      "prompt_fr": "Enunciado oficial em francês da Tâche 1",
+      "context_pt": "Orientação rápida em português de como responder bem",
+      "b2_tips": ["Dica ou estrutura útil em francês 1", "Dica 2"]
+    },
+    { "tache": 2, "prep_seconds": 120, "speak_seconds": 210, "prompt_fr": "...", "context_pt": "...", "b2_tips": ["..."] },
+    { "tache": 3, "prep_seconds": 0, "speak_seconds": 270, "prompt_fr": "...", "context_pt": "...", "b2_tips": ["..."] }
+  ]
+}`;
+    const parsed = JSON.parse(extractJsonBlock(await runPrompt(prompt, true))) as { tasks?: Record<string, unknown>[] };
+    const defaults = [
+      { tache: 1 as const, prep: 0, speak: 120 },
+      { tache: 2 as const, prep: 120, speak: 210 },
+      { tache: 3 as const, prep: 0, speak: 270 },
+    ];
+    const tasks: TcfSimSpeakTask[] = defaults.map((def, i) => {
+      const t = parsed.tasks?.[i];
+      return {
+        tache: def.tache,
+        prep_seconds: Number(t?.prep_seconds) >= 0 ? Number(t?.prep_seconds) : def.prep,
+        speak_seconds: Number(t?.speak_seconds) > 0 ? Number(t?.speak_seconds) : def.speak,
+        prompt_fr: String(t?.prompt_fr ?? ""),
+        context_pt: String(t?.context_pt ?? ""),
+        b2_tips: Array.isArray(t?.b2_tips) ? t.b2_tips.slice(0, 5).map(String) : [],
+      };
+    });
+    return { section: "eo", tasks };
+  }
+
+  // section === "ee"
+  const prompt = `Você é examinador oficial do TCF Canada montando uma prova completa de Expression Écrite (EE) com as 3 Tâches oficiais, calibrada para o nível-alvo ${args.level}:
+- Tâche 1 (60–120 palavras): mensagem ou e-mail curto de caráter pessoal/prático.
+- Tâche 2 (120–150 palavras): relato, carta formal ou artigo relatando uma experiência e opinando.
+- Tâche 3 (120–180 palavras): texto argumentativo comparando dois pontos de vista sobre um tema atual.
+${refBlock}
+
+Retorne APENAS um JSON válido:
+{
+  "tasks": [
+    { "tache": 1, "min_words": 60, "max_words": 120, "prompt_fr": "...", "instructions_pt": "..." },
+    { "tache": 2, "min_words": 120, "max_words": 150, "prompt_fr": "...", "instructions_pt": "..." },
+    { "tache": 3, "min_words": 120, "max_words": 180, "prompt_fr": "...", "instructions_pt": "..." }
+  ]
+}`;
+  const parsed = JSON.parse(extractJsonBlock(await runPrompt(prompt, true))) as { tasks?: Record<string, unknown>[] };
+  const limits = [
+    { tache: 1 as const, min: 60, max: 120 },
+    { tache: 2 as const, min: 120, max: 150 },
+    { tache: 3 as const, min: 120, max: 180 },
+  ];
+  const tasks: TcfSimWriteTask[] = limits.map((lim, i) => {
+    const t = parsed.tasks?.[i];
+    return {
+      tache: lim.tache,
+      min_words: Number(t?.min_words) || lim.min,
+      max_words: Number(t?.max_words) || lim.max,
+      prompt_fr: String(t?.prompt_fr ?? ""),
+      instructions_pt: String(t?.instructions_pt ?? ""),
+    };
+  });
+  return { section: "ee", tasks };
+}
+
+export async function evaluateTcfOralResponse(args: {
+  tache: 1 | 2 | 3;
+  promptFr: string;
+  transcript: string;
+  level: CefrLevel;
+}): Promise<TcfSimEvalResult> {
+  const prompt = `Você é examinador oficial do TCF Canada (Expression Orale — Tâche ${args.tache}, nível-alvo ${args.level}).
+Avalie a transcrição da fala do candidato abaixo considerando fluência discursiva, adequação à tarefa, variedade lexical e precisão gramatical.
+
+Enunciado: ${args.promptFr}
+
+Transcrição da fala do candidato:
+"""
+${args.transcript}
+"""
+
+Retorne APENAS um JSON válido:
+{
+  "score": 11,
+  "feedback_pt": "Avaliação objetiva em português sobre pontos fortes e o que ajustar para B2/NCLC 7+.",
+  "corrected_text": "Versão aprimorada em francês natural para o candidato treinar a repetição.",
+  "errors": [
+    {
+      "category": "gramatica",
+      "wrong": "trecho errado",
+      "correct": "forma correta",
+      "explanation": "explicação curta em português"
+    }
+  ]
+}`;
+  const parsed = JSON.parse(extractJsonBlock(await runPrompt(prompt, true))) as Record<string, unknown>;
+  const score = Math.min(20, Math.max(0, Math.round((Number(parsed.score) || 0) * 2) / 2));
+  const nclc = nclcForScore("EO", score);
+  const rawErrors = Array.isArray(parsed.errors) ? parsed.errors : [];
+  return {
+    score,
+    nclc_label: nclc ? `${nclc.label} (${nclc.cefr})` : "—",
+    feedback_pt: String(parsed.feedback_pt ?? ""),
+    corrected_text: String(parsed.corrected_text ?? args.transcript),
+    errors: rawErrors
+      .slice(0, 8)
+      .map((e: Record<string, unknown>) => ({
+        category: (VALID_ERROR_CATS.has(String(e?.category) as ErrorCategory)
+          ? e.category
+          : "gramatica") as ErrorCategory,
+        wrong: String(e?.wrong ?? "").trim(),
+        correct: String(e?.correct ?? "").trim(),
+        explanation: String(e?.explanation ?? "").trim(),
+      }))
+      .filter((e) => e.wrong && e.correct),
   };
 }

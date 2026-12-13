@@ -95,9 +95,9 @@ const MODULES = [
   },
   {
     href: "/checkpoints",
-    icon: "flag",
-    title: "Provas e simulados",
-    summary: "Testes de fim de fase, inscrição e simulados com conversão automática para NCLC e CECR.",
+    icon: "assignment",
+    title: "Simulação TCF",
+    summary: "Ambiente de simulação (Áudios CO, Falar EO e Escrita EE) + checkpoints e notas com NCLC.",
   },
   {
     href: "/estatisticas",

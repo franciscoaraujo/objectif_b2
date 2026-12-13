@@ -7,7 +7,7 @@ export const ALL_ITEMS: NavItem[] = [
   { href: "/material-ia", label: "Material IA", icon: "auto_awesome" },
   { href: "/configuracoes-ia", label: "Configurar IAs", icon: "psychology" },
   { href: "/rotina", label: "Rotina", icon: "calendar_view_week" },
-  { href: "/checkpoints", label: "Provas", icon: "flag" },
+  { href: "/checkpoints", label: "Simulação", icon: "assignment" },
   { href: "/estatisticas", label: "Estatísticas", icon: "monitoring" },
   { href: "/erros", label: "Caderno de erros", icon: "spellcheck" },
   { href: "/vocabulario", label: "Vocabulário", icon: "style" },

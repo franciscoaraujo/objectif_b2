@@ -209,7 +209,7 @@ export default async function HomePage() {
             <SectionTitle
               action={
                 <Link href="/checkpoints" className="text-primary type-label-large hover:underline">
-                  Simulados
+                  Simulação
                 </Link>
               }
             >
