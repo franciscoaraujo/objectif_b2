@@ -4,7 +4,6 @@ import { useEffect, useState, useTransition } from "react";
 import {
   deleteStudyExercise,
   logPracticeSession,
-  quickAddErrorFromAi,
   quickAddVocabFromAi,
   saveEoNotes,
   saveQcmAttempt,
@@ -23,7 +22,6 @@ import type {
   EoContent,
   ExerciseMode,
   QcmContent,
-  QcmQuestion,
   QcmSubmission,
   Skill,
   StudyExercise,
@@ -536,24 +534,13 @@ function QcmRunner({
   function handleCheck() {
     setChecked(true);
     startTransition(async () => {
-      await saveQcmAttempt(exercise.id, answers, correctCount, content.questions.length);
+      const res = await saveQcmAttempt(exercise.id, answers, correctCount, content.questions.length);
+      if (res?.message) onNotify(res.message);
       onUpdated({
         ...exercise,
         submission_json: { answers, correct_count: correctCount, total: content.questions.length },
         completed_at: new Date().toISOString(),
       });
-    });
-  }
-
-  function sendError(q: QcmQuestion, chosenIdx: number) {
-    startTransition(async () => {
-      const res = await quickAddErrorFromAi({
-        category: exercise.skill === "vocabulaire" ? "vocabulario" : exercise.mode === "co" ? "compreensao" : "gramatica",
-        wrong: chosenIdx >= 0 ? `${q.question} -> ${q.options[chosenIdx]}` : q.question,
-        correct: q.options[q.correct_index] ?? "",
-        explanation: q.explanation,
-      });
-      onNotify(res?.message ?? "Erro salvo.");
     });
   }
 
@@ -633,9 +620,7 @@ function QcmRunner({
                   </p>
                   {!isRight && (
                     <div className="mt-2">
-                      <Button variant="text" icon="bookmark_add" disabled={pending} onClick={() => sendError(q, chosen)}>
-                        Enviar para Caderno de erros
-                      </Button>
+                      <Chip tone="success">Salvo no Caderno de erros</Chip>
                     </div>
                   )}
                 </div>
@@ -694,7 +679,6 @@ function EeRunner({
   const [text, setText] = useState(prevEval?.text ?? "");
   const [evaluating, setEvaluating] = useState(false);
   const [evalError, setEvalError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
 
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   const inRange = words >= content.min_words && words <= content.max_words;
@@ -710,10 +694,15 @@ function EeRunner({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
       });
-      const data = (await res.json()) as { exercise?: StudyExercise; error?: string };
+      const data = (await res.json()) as { exercise?: StudyExercise; addedErrors?: number; error?: string };
       if (!res.ok || !data.exercise) {
         setEvalError(data.error ?? "Não foi possível corrigir a redação.");
         return;
+      }
+      if (data.addedErrors && data.addedErrors > 0) {
+        onNotify(
+          `${data.addedErrors} ${data.addedErrors === 1 ? "erro salvo" : "erros salvos"} automaticamente no Caderno de erros.`,
+        );
       }
       onUpdated(data.exercise);
     } catch {
@@ -791,29 +780,17 @@ function EeRunner({
 
           {prevEval.errors.length > 0 && (
             <div>
-              <p className="mb-2 type-title-small">Erros apontados</p>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="type-title-small">Erros apontados</p>
+                <Chip tone="success">Salvos automaticamente no Caderno de erros</Chip>
+              </div>
               <ul className="flex flex-col gap-2">
                 {prevEval.errors.map((err, i) => (
-                  <li key={`${err.wrong}-${i}`} className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-surface-container-lowest p-3">
-                    <div className="min-w-0 flex-1">
-                      <Chip>{ERROR_CATEGORY_LABEL[err.category]}</Chip>
-                      <p className="mt-1 type-body-medium text-error line-through">{err.wrong}</p>
-                      <p className="type-body-medium">{err.correct}</p>
-                      <p className="text-on-surface-variant type-body-small">{err.explanation}</p>
-                    </div>
-                    <Button
-                      variant="text"
-                      icon="bookmark_add"
-                      disabled={pending}
-                      onClick={() =>
-                        startTransition(async () => {
-                          const r = await quickAddErrorFromAi(err);
-                          onNotify(r?.message ?? "Erro salvo.");
-                        })
-                      }
-                    >
-                      Caderno de erros
-                    </Button>
+                  <li key={`${err.wrong}-${i}`} className="rounded-xl bg-surface-container-lowest p-3">
+                    <Chip>{ERROR_CATEGORY_LABEL[err.category]}</Chip>
+                    <p className="mt-1 type-body-medium text-error line-through">{err.wrong}</p>
+                    <p className="type-body-medium">{err.correct}</p>
+                    <p className="text-on-surface-variant type-body-small">{err.explanation}</p>
                   </li>
                 ))}
               </ul>

@@ -5,6 +5,8 @@ import { z } from "zod";
 import { auth } from "@clerk/nextjs/server";
 import { createClient } from "@/lib/supabase/server";
 import { testAiConfig } from "@/lib/ai";
+import { insertUniqueErrors } from "@/lib/error-log";
+import type { ErrorCategory, QcmQuestion, Skill } from "@/lib/types";
 import { sm2, type Sm2Quality } from "@/lib/sm2";
 import { TOTAL_WEEKS, planWeek, todayISO } from "@/lib/dates";
 import { redirect } from "next/navigation";
@@ -713,9 +715,17 @@ export async function saveQcmAttempt(
     })
     .safeParse({ id, answers, correctCount, total });
   if (!parsed.success) return { ok: false, message: "Dados inválidos." };
+  let addedErrors = 0;
   try {
     const { supabase } = await context();
     const score = Math.round((correctCount / total) * 1000) / 100; // 0..10 ou %
+    const { data: ex, error: fetchErr } = await supabase
+      .from("study_exercises")
+      .select("mode,skill,content_json")
+      .eq("id", id)
+      .single<{ mode: string; skill: Skill; content_json: { questions?: QcmQuestion[] } }>();
+    if (fetchErr || !ex) return { ok: false, message: "Atividade não encontrada." };
+
     const { error } = await supabase
       .from("study_exercises")
       .update({
@@ -725,11 +735,37 @@ export async function saveQcmAttempt(
       })
       .eq("id", id);
     if (error) return { ok: false, message: error.message };
+
+    // Registra automaticamente no Caderno de erros todas as questões erradas.
+    const questions = Array.isArray(ex.content_json?.questions) ? ex.content_json.questions : [];
+    const category: ErrorCategory =
+      ex.skill === "vocabulaire" ? "vocabulario" : ex.mode === "co" ? "compreensao" : "gramatica";
+    const wrongItems = questions
+      .map((q, idx) => {
+        const chosen = answers[idx] ?? -1;
+        if (chosen === q.correct_index) return null;
+        return {
+          category,
+          wrong: chosen >= 0 && q.options[chosen] ? `${q.question} → ${q.options[chosen]}` : q.question,
+          correct: q.options[q.correct_index] ?? "",
+          explanation: q.explanation,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    addedErrors = await insertUniqueErrors(supabase, wrongItems);
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Erro inesperado." };
   }
   revalidatePath("/material-ia");
-  return { ok: true };
+  revalidatePath("/erros");
+  return {
+    ok: true,
+    message:
+      addedErrors > 0
+        ? `${addedErrors} ${addedErrors === 1 ? "erro salvo" : "erros salvos"} automaticamente no Caderno de erros.`
+        : undefined,
+  };
 }
 
 export async function saveEoNotes(id: string, notes: string): Promise<ActionState> {

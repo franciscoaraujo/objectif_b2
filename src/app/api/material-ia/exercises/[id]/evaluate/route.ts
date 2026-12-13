@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { evaluateWrittenResponse } from "@/lib/ai";
+import { insertUniqueErrors } from "@/lib/error-log";
 import type { CefrLevel, EeContent } from "@/lib/types";
 
 const bodySchema = z.object({
@@ -57,7 +59,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       .single();
 
     if (updErr) return NextResponse.json({ error: updErr.message }, { status: 500 });
-    return NextResponse.json({ exercise: updated }, { status: 200 });
+
+    const addedErrors = await insertUniqueErrors(supabase, evaluation.errors);
+    revalidatePath("/erros");
+
+    return NextResponse.json({ exercise: updated, addedErrors }, { status: 200 });
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Erro ao corrigir redação." },
