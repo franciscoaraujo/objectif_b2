@@ -198,6 +198,10 @@ export async function deleteChapter(id: string): Promise<ActionState> {
   return simpleDelete("chapters", id, ["/livros"]);
 }
 
+export async function deleteMaterial(id: string): Promise<ActionState> {
+  return simpleDelete("materials", id, ["/livros", "/sessoes"]);
+}
+
 /* ───────── Rotina ───────── */
 export async function toggleBlock(blockId: string, weekStart: string, done: boolean): Promise<ActionState> {
   const parsed = z.object({ blockId: z.uuid(), weekStart: dateStr, done: z.boolean() }).safeParse({ blockId, weekStart, done });
@@ -392,6 +396,7 @@ export async function reviewWord(id: string, quality: number): Promise<ActionSta
 /* ───────── comum ───────── */
 async function simpleDelete(
   table:
+    | "materials"
     | "chapters"
     | "weekly_blocks"
     | "mock_exams"

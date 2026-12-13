@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import {
   bulkCreateChapters,
   deleteChapter,
+  deleteMaterial,
   saveChapter,
   saveMaterial,
   setChapterStatus,
@@ -61,7 +62,16 @@ export function BooksClient({ materials, chapters }: { materials: Material[]; ch
       </div>
 
       {materials.length === 0 ? (
-        <EmptyState icon="auto_stories" title="Nenhum material cadastrado" description="Cadastre um livro ou fonte de áudio para controlar os capítulos." />
+        <EmptyState
+          icon="auto_stories"
+          title="Nenhum material cadastrado"
+          description="Cadastre os livros, apostilas ou fontes de áudio que você realmente está usando."
+          action={
+            <Button icon="add" onClick={() => open({ kind: "material" })}>
+              Novo material
+            </Button>
+          }
+        />
       ) : (
         <div className="flex flex-col gap-3">
           {materials.map((m) => (
@@ -188,13 +198,22 @@ function MaterialCard({
             ))}
           </ul>
         )}
-        <div className="flex flex-wrap justify-end gap-2 px-3 py-2">
-          <Button variant="text" icon="add" onClick={onAdd}>
-            Capítulo
-          </Button>
-          <Button variant="text" icon="playlist_add" onClick={onBulk}>
-            Em lote
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+          <ConfirmDelete
+            action={deleteMaterial}
+            id={material.id}
+            title="Excluir material?"
+            description={`“${material.title}” e seus capítulos serão removidos. Suas sessões de estudo serão mantidas.`}
+            label="Excluir material"
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="text" icon="add" onClick={onAdd}>
+              Capítulo
+            </Button>
+            <Button variant="text" icon="playlist_add" onClick={onBulk}>
+              Em lote
+            </Button>
+          </div>
         </div>
       </div>
     </details>
