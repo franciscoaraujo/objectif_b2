@@ -217,9 +217,13 @@ function Review({ due, total, onGoList }: { due: VocabWord[]; total: number; onG
 }
 
 /* ───────── Lista ───────── */
+const PAGE_SIZES = [10, 20, 50] as const;
+
 function WordList({ words, now }: { words: VocabWord[]; now: string }) {
   const [dlg, setDlg] = useState<{ open: boolean; draft: Partial<VocabWord>; key: number }>({ open: false, draft: {}, key: 0 });
   const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(10);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const openForm = (draft: Partial<VocabWord> = {}) => setDlg((d) => ({ open: true, draft, key: d.key + 1 }));
   const close = () => setDlg((d) => ({ ...d, open: false }));
@@ -227,6 +231,11 @@ function WordList({ words, now }: { words: VocabWord[]; now: string }) {
     const t = q.trim().toLowerCase();
     return !t || w.word.toLowerCase().includes(t) || w.translation.toLowerCase().includes(t);
   });
+
+  const totalPages = Math.max(1, Math.ceil(shown.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const startIdx = (currentPage - 1) * pageSize;
+  const paginated = shown.slice(startIdx, startIdx + pageSize);
 
   function play(id: string, text: string) {
     setSpeakingId(id);
@@ -240,7 +249,10 @@ function WordList({ words, now }: { words: VocabWord[]; now: string }) {
           <md-outlined-text-field
             label="Buscar palavra ou tradução"
             value={q}
-            onInput={(e: React.FormEvent<HTMLElement>) => setQ((e.target as HTMLInputElement).value)}
+            onInput={(e: React.FormEvent<HTMLElement>) => {
+              setQ((e.target as HTMLInputElement).value);
+              setPage(1);
+            }}
           />
         </div>
         <div className="pt-1.5">
@@ -255,8 +267,9 @@ function WordList({ words, now }: { words: VocabWord[]; now: string }) {
       ) : shown.length === 0 ? (
         <EmptyState icon="search_off" title="Nenhuma palavra encontrada" />
       ) : (
-        <ul className="divide-y divide-outline-variant overflow-hidden rounded-[24px] bg-surface-container-lowest ring-1 ring-outline-variant/60">
-          {shown.map((w) => (
+        <>
+          <ul className="divide-y divide-outline-variant overflow-hidden rounded-[24px] bg-surface-container-lowest ring-1 ring-outline-variant/60">
+            {paginated.map((w) => (
             <li key={w.id} className="flex items-start gap-2 px-4 py-3">
               <button
                 type="button"
@@ -304,7 +317,58 @@ function WordList({ words, now }: { words: VocabWord[]; now: string }) {
               <ConfirmDelete action={deleteWord} id={w.id} title="Excluir palavra?" description={`“${w.word}” será removida.`} />
             </li>
           ))}
-        </ul>
+          </ul>
+
+          <nav
+            aria-label="Paginação do vocabulário"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface-container-low px-4 py-2.5"
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-on-surface-variant type-body-small tabular">
+                Mostrando {startIdx + 1}–{Math.min(startIdx + pageSize, shown.length)} de {shown.length} palavras
+              </span>
+              <label className="flex items-center gap-1.5 text-on-surface-variant type-label-small">
+                <span>Por página:</span>
+                <select
+                  aria-label="Palavras por página"
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  className="h-8 rounded-lg border border-outline-variant bg-surface-container-lowest px-2 type-label-medium text-on-surface"
+                >
+                  {PAGE_SIZES.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="text"
+                icon="chevron_left"
+                disabled={currentPage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Anterior
+              </Button>
+              <span className="type-label-medium tabular">
+                Página {currentPage} de {totalPages}
+              </span>
+              <Button
+                variant="text"
+                icon="chevron_right"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Próxima
+              </Button>
+            </div>
+          </nav>
+        </>
       )}
 
       <Dialog open={dlg.open} onClose={close} title={dlg.draft.id ? "Editar palavra" : "Nova palavra"}>
