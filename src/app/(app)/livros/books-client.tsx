@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import {
   bulkCreateChapters,
   deleteChapter,
@@ -64,12 +65,19 @@ export function BooksClient({ materials, chapters }: { materials: Material[]; ch
       {materials.length === 0 ? (
         <EmptyState
           icon="auto_stories"
-          title="Nenhum material cadastrado"
-          description="Cadastre os livros, apostilas ou fontes de áudio que você realmente está usando."
+          title="Nenhum livro ou material cadastrado"
+          description="Envie seus PDFs em Material IA para aparecerem aqui automaticamente, ou cadastre um material manualmente."
           action={
-            <Button icon="add" onClick={() => open({ kind: "material" })}>
-              Novo material
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Link href="/material-ia">
+                <Button variant="tonal" icon="auto_awesome">
+                  Ir para Material IA
+                </Button>
+              </Link>
+              <Button icon="add" onClick={() => open({ kind: "material" })}>
+                Novo material
+              </Button>
+            </div>
           }
         />
       ) : (
@@ -173,6 +181,7 @@ function MaterialCard({
             <h2 className="type-title-medium">{material.title}</h2>
             <Chip>{MATERIAL_TYPE_LABEL[material.type]}</Chip>
             {material.level && <Chip tone="primary">{material.level}</Chip>}
+            {material.source_id && <Chip tone="success">PDF · Material IA</Chip>}
           </div>
           <div className="mt-2 flex items-center gap-3">
             <div className="flex-1">

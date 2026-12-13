@@ -24,7 +24,7 @@ export type Phase = {
   end_date: string;
   goals: string[];
 };
-export type Material = { id: string; title: string; type: MaterialType; level: CefrLevel | null };
+export type Material = { id: string; title: string; type: MaterialType; level: CefrLevel | null; source_id?: string | null };
 export type Chapter = {
   id: string;
   material_id: string;

@@ -111,5 +111,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  // Cria ou vincula automaticamente o material correspondente em Livros (/livros).
+  await supabase.from("materials").upsert(
+    {
+      title: data.title.slice(0, 120),
+      type: "gramatica",
+      source_id: data.id,
+    },
+    { onConflict: "user_id,title" },
+  );
+
   return NextResponse.json({ source: data }, { status: 201 });
 }
