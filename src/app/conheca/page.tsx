@@ -14,9 +14,9 @@ import {
 } from "@/lib/canada-data";
 
 export const metadata: Metadata = {
-  title: { absolute: "Objectif B2 · Francês B2 para imigrar ao Canadá com o TCF Canada" },
+  title: { absolute: "Objectif B2 · Francês B2 com IA e Simulação TCF Canada" },
   description:
-    "Do A1 ao B2 (NCLC 7) em 26 semanas: rotina pronta, cronômetro, simulados, caderno de erros e vocabulário com repetição espaçada. Até +50 pontos no CRS do Express Entry.",
+    "Do A1 ao B2 (NCLC 7) em 26 semanas: envie seus PDFs para gerar exercícios com IA, pratique no ambiente de simulação TCF (áudio, fala e escrita), caderno de erros automático e vocabulário com áudio.",
 };
 
 /** Data em que as regras de imigração abaixo foram conferidas nas fontes oficiais. */
@@ -43,14 +43,46 @@ const PAINS = [
 ];
 
 const FEATURES = [
-  { icon: "calendar_view_week", title: "Rotina semanal", text: "Blocos de estudo por dia e habilidade. Marque o que foi feito e veja o que falta." },
-  { icon: "timer", title: "Cronômetro de sessões", text: "Dê o play, estude e salve. Cada minuto entra nas suas estatísticas." },
-  { icon: "auto_stories", title: "Livros e capítulos", text: "Acompanhe o progresso em cada material, capítulo por capítulo." },
-  { icon: "flag", title: "Checkpoints e simulados", text: "Testes de fim de fase e simulados do TCF com data marcada no calendário." },
-  { icon: "monitoring", title: "Estatísticas", text: "Horas por semana, por habilidade e a evolução das suas notas." },
-  { icon: "spellcheck", title: "Caderno de erros", text: "Registre cada erro com a correção e revise antes da prova." },
-  { icon: "style", title: "Vocabulário com SRS", text: "Flashcards com repetição espaçada (SM-2): revise na hora certa e memorize de vez." },
-  { icon: "devices", title: "No celular e no PC", text: "Use no navegador de qualquer aparelho. Seus dados ficam salvos na nuvem." },
+  {
+    icon: "auto_awesome",
+    title: "Material IA (seus PDFs)",
+    text: "Envie livros e apostilas em PDF (até 100 MB, com OCR). A IA cria exercícios, planos de estudo e responde dúvidas sobre o material.",
+  },
+  {
+    icon: "assignment",
+    title: "Simulação TCF (CO, EO e EE)",
+    text: "Ambiente completo com sessões de áudio em francês, fala com gravação no microfone, escrita cronometrada e correção por IA com escala NCLC.",
+  },
+  {
+    icon: "calendar_view_week",
+    title: "Rotina semanal",
+    text: "Blocos de estudo por dia e habilidade. Marque o que foi feito e acompanhe sua meta de horas.",
+  },
+  {
+    icon: "timer",
+    title: "Cronômetro de sessões",
+    text: "Dê o play, estude e salve. Cada minuto entra automaticamente nas suas estatísticas.",
+  },
+  {
+    icon: "auto_stories",
+    title: "Livros dos seus PDFs",
+    text: "Seus materiais enviados no Material IA viram livros organizados por capítulos e progresso.",
+  },
+  {
+    icon: "spellcheck",
+    title: "Caderno de erros automático",
+    text: "Errou um exercício ou simulação? O erro vai direto para o caderno com correção e explicação.",
+  },
+  {
+    icon: "style",
+    title: "Vocabulário com áudio e SRS",
+    text: "Gere flashcards direto dos seus PDFs, ouça a pronúncia da palavra e da frase e revise com SM-2.",
+  },
+  {
+    icon: "monitoring",
+    title: "Estatísticas e NCLC",
+    text: "Horas por semana, por habilidade, checkpoints e evolução das notas rumo ao NCLC 7+.",
+  },
 ];
 
 const PHASES = [
@@ -68,13 +100,13 @@ const STEPS = [
 
 const INCLUDED = [
   "Plano completo de 26 semanas (A1 → B2)",
-  "Rotina semanal pronta e personalizável",
-  "Cronômetro e histórico de sessões",
-  "Acompanhamento de livros e capítulos",
-  "Calendário de checkpoints e simulados",
-  "Estatísticas de horas e notas",
-  "Caderno de erros",
-  "Vocabulário com repetição espaçada",
+  "Material IA: upload de PDFs (até 100 MB com OCR) e geração de atividades",
+  "Ambiente de Simulação TCF: Áudio (CO), Fala (EO) e Escrita (EE) com IA",
+  "Suporte multi-IA configurável (Grok, Groq, Gemini, OpenAI, Claude, Ollama)",
+  "Rotina semanal, cronômetro e histórico de sessões",
+  "Livros organizados automaticamente a partir dos seus PDFs",
+  "Caderno de erros automático com explicações",
+  "Vocabulário gerado de PDFs com pronúncia em áudio e SRS (SM-2)",
 ];
 
 /** Notas mínimas no TCF Canada para NCLC 7 (tabela oficial do IRCC). */
@@ -108,7 +140,11 @@ const FAQ = [
   },
   {
     q: "O sistema inclui aulas ou livros?",
-    a: "Não. O Objectif B2 é o seu sistema de organização e acompanhamento: ele diz o que estudar, quando, e mede o seu progresso. Os livros e áudios sugeridos (como Grammaire progressive, Les 500 exercices, TV5Monde e RFI) são adquiridos ou acessados à parte.",
+    a: "Você envia os seus próprios livros e apostilas em PDF (até 100 MB, inclusive escaneados com OCR) na área de Material IA. A partir deles, o Objectif B2 gera exercícios, planos de estudo, flashcards de vocabulário e organiza seus capítulos automaticamente, além de contar com um ambiente completo de simulação do TCF.",
+  },
+  {
+    q: "Como funciona a Inteligência Artificial no portal?",
+    a: "Você pode configurar o provedor de IA de sua preferência (Grok, Groq, OpenRouter, Gemini, OpenAI, Anthropic ou Ollama local) para gerar atividades a partir dos seus PDFs, corrigir suas produções escritas e orais na Simulação TCF e alimentar seu caderno de erros automaticamente.",
   },
   {
     q: "O Objectif B2 faz consultoria de imigração?",
@@ -558,8 +594,9 @@ export default async function LandingPage() {
             </h1>
             <p className="mt-6 max-w-xl text-[18px] leading-[28px] text-white/80">
               O francês B2 vale até <strong className="text-white">+50 pontos no Express Entry</strong> e abre a fila exclusiva
-              para francófonos. O Objectif B2 organiza sua preparação para o TCF Canada: rotina pronta, cronômetro,
-              simulados, caderno de erros e vocabulário com repetição espaçada.
+              para francófonos. Envie seus PDFs para gerar exercícios com IA, pratique no ambiente de{" "}
+              <strong className="text-white">Simulação TCF</strong> (áudio, fala e escrita) e acompanhe rotina,
+              caderno de erros automático e vocabulário com áudio.
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
               <CtaButton>Quero meu acesso</CtaButton>
