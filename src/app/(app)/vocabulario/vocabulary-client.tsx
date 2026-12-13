@@ -268,6 +268,19 @@ function WordList({ words, now }: { words: VocabWord[]; now: string }) {
         <EmptyState icon="search_off" title="Nenhuma palavra encontrada" />
       ) : (
         <>
+          <PaginationBar
+            startIdx={startIdx}
+            pageSize={pageSize}
+            total={shown.length}
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageSize={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            onPage={setPage}
+            className="mb-3"
+          />
           <ul className="divide-y divide-outline-variant overflow-hidden rounded-[24px] bg-surface-container-lowest ring-1 ring-outline-variant/60">
             {paginated.map((w) => (
             <li key={w.id} className="flex items-start gap-2 px-4 py-3">
@@ -319,55 +332,19 @@ function WordList({ words, now }: { words: VocabWord[]; now: string }) {
           ))}
           </ul>
 
-          <nav
-            aria-label="Paginação do vocabulário"
-            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface-container-low px-4 py-2.5"
-          >
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-on-surface-variant type-body-small tabular">
-                Mostrando {startIdx + 1}–{Math.min(startIdx + pageSize, shown.length)} de {shown.length} palavras
-              </span>
-              <label className="flex items-center gap-1.5 text-on-surface-variant type-label-small">
-                <span>Por página:</span>
-                <select
-                  aria-label="Palavras por página"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                  className="h-8 rounded-lg border border-outline-variant bg-surface-container-lowest px-2 type-label-medium text-on-surface"
-                >
-                  {PAGE_SIZES.map((size) => (
-                    <option key={size} value={size}>
-                      {size}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="text"
-                icon="chevron_left"
-                disabled={currentPage <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Anterior
-              </Button>
-              <span className="type-label-medium tabular">
-                Página {currentPage} de {totalPages}
-              </span>
-              <Button
-                variant="text"
-                icon="chevron_right"
-                disabled={currentPage >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              >
-                Próxima
-              </Button>
-            </div>
-          </nav>
+          <PaginationBar
+            startIdx={startIdx}
+            pageSize={pageSize}
+            total={shown.length}
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageSize={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            onPage={setPage}
+            className="mt-4"
+          />
         </>
       )}
 
@@ -381,6 +358,75 @@ function WordList({ words, now }: { words: VocabWord[]; now: string }) {
         </ActionForm>
       </Dialog>
     </>
+  );
+}
+
+function PaginationBar({
+  startIdx,
+  pageSize,
+  total,
+  currentPage,
+  totalPages,
+  onPageSize,
+  onPage,
+  className = "",
+}: {
+  startIdx: number;
+  pageSize: number;
+  total: number;
+  currentPage: number;
+  totalPages: number;
+  onPageSize: (size: number) => void;
+  onPage: (next: number) => void;
+  className?: string;
+}) {
+  return (
+    <nav
+      aria-label="Paginação do vocabulário"
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface-container-low px-4 py-2.5 ${className}`}
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-on-surface-variant type-body-small tabular">
+          Mostrando {startIdx + 1}–{Math.min(startIdx + pageSize, total)} de {total} palavras
+        </span>
+        <label className="flex items-center gap-1.5 text-on-surface-variant type-label-small">
+          <span>Por página:</span>
+          <select
+            aria-label="Palavras por página"
+            value={pageSize}
+            onChange={(e) => onPageSize(Number(e.target.value))}
+            className="h-8 rounded-lg border border-outline-variant bg-surface-container-lowest px-2 type-label-medium text-on-surface"
+          >
+            {PAGE_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button
+          variant="text"
+          icon="chevron_left"
+          disabled={currentPage <= 1}
+          onClick={() => onPage(Math.max(1, currentPage - 1))}
+        >
+          Anterior
+        </Button>
+        <span className="type-label-medium tabular">
+          Página {currentPage} de {totalPages}
+        </span>
+        <Button
+          variant="text"
+          icon="chevron_right"
+          disabled={currentPage >= totalPages}
+          onClick={() => onPage(Math.min(totalPages, currentPage + 1))}
+        >
+          Próxima
+        </Button>
+      </div>
+    </nav>
   );
 }
 
