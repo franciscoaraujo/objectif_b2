@@ -119,7 +119,7 @@ export function BooksClient({ materials, chapters }: { materials: Material[]; ch
           <ActionForm key={key} action={saveChapter} onDone={close} onCancel={close}>
             <input type="hidden" name="material_id" value={dlg.materialId} />
             {dlg.chapter && <input type="hidden" name="id" value={dlg.chapter.id} />}
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
               <TextField
                 name="number"
                 label="Número"
@@ -131,7 +131,7 @@ export function BooksClient({ materials, chapters }: { materials: Material[]; ch
                   Math.max(0, ...chapters.filter((c) => c.material_id === dlg.materialId).map((c) => c.number)) + 1
                 }
               />
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <TextField name="title" label="Título" required defaultValue={dlg.chapter?.title} maxLength={160} />
               </div>
             </div>

@@ -531,7 +531,7 @@ export default async function LandingPage() {
   const draws = liveDraws ?? DRAW_FALLBACK;
 
   return (
-    <div className="bg-surface text-on-surface">
+    <div className="overflow-x-hidden bg-surface text-on-surface">
       {/* Faixa com as cores do Canadá */}
       <div aria-hidden="true" className="flex h-1.5">
         <span className="flex-1 bg-[#D52B1E]" />
@@ -607,15 +607,15 @@ export default async function LandingPage() {
                 Por que o B2?
               </a>
             </div>
-            <dl className="mt-12 grid max-w-lg grid-cols-3 gap-6 border-t border-white/15 pt-8">
+            <dl className="mt-12 grid max-w-lg grid-cols-3 gap-3 border-t border-white/15 pt-8 sm:gap-6">
               {[
                 ["26", "semanas de plano"],
                 ["+50", "pontos no CRS"],
                 [String(draws.lastFrench.crs), "último corte (francês)"],
               ].map(([v, l]) => (
                 <div key={l}>
-                  <dd className="text-[32px] leading-10 font-bold tabular">{v}</dd>
-                  <dt className="text-[13px] text-white/70">{l}</dt>
+                  <dd className="text-[26px] leading-8 font-bold tabular sm:text-[32px] sm:leading-10">{v}</dd>
+                  <dt className="text-[12px] text-white/70 sm:text-[13px]">{l}</dt>
                 </div>
               ))}
             </dl>

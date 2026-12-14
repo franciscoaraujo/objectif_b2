@@ -57,12 +57,15 @@ export function MobileTopBar() {
   return (
     <header className={`sticky top-0 z-30 ${NAVY} text-white md:hidden`}>
       <FlagStripe />
-      <div className="flex h-14 items-center justify-between px-4">
-        <Link href="/" className="flex items-center gap-2 text-[17px] font-semibold">
+      <div className="flex h-14 items-center justify-between gap-2 px-4">
+        <Link href="/" className="flex min-w-0 items-center gap-2 text-[17px] font-semibold">
           <Logo />
-          Objectif B2
+          <span className="truncate">Objectif B2</span>
         </Link>
-        <Flags className="h-4" />
+        <div className="flex shrink-0 items-center gap-3">
+          <Flags className="h-4" />
+          <UserButton />
+        </div>
       </div>
     </header>
   );
@@ -108,7 +111,7 @@ export function NavigationRail() {
   return (
     <nav
       aria-label="Navegação principal"
-      className={`sticky top-0 hidden h-dvh w-24 shrink-0 flex-col items-center gap-3 ${NAVY} pb-6 text-white md:flex xl:hidden`}
+      className={`sticky top-0 hidden h-dvh w-24 shrink-0 flex-col items-center gap-2.5 overflow-y-auto ${NAVY} pb-6 text-white md:flex xl:hidden`}
     >
       <FlagStripe className="w-full" />
       <Link href="/" aria-label="Objectif B2 — início" className="mt-4 mb-2">
@@ -158,7 +161,7 @@ export function NavigationDrawer({ email }: { email: string }) {
       <MapleLeaf className="pointer-events-none absolute -bottom-16 -left-16 h-64 w-64 -rotate-12 text-white/[0.04]" />
       <FlagStripe className="relative" />
 
-      <div className="relative flex flex-1 flex-col px-3 pt-6 pb-5">
+      <div className="relative flex min-h-0 flex-1 flex-col px-3 pt-6 pb-5">
         <Link href="/" className="flex items-center gap-3 px-4 pb-2">
           <Logo />
           <span>
@@ -166,11 +169,11 @@ export function NavigationDrawer({ email }: { email: string }) {
             <span className="block text-[12px] text-white/60">TCF Canada · meta NCLC 7+</span>
           </span>
         </Link>
-        <div className="px-4 pt-2 pb-6">
+        <div className="px-4 pt-2 pb-4">
           <Flags className="h-4" />
         </div>
 
-        <ul className="flex flex-col gap-1">
+        <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">
           {ALL_ITEMS.map((item) => {
             const active = isActive(item.href);
             return (

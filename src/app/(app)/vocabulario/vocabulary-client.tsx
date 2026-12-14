@@ -197,7 +197,7 @@ function Review({ due, total, onGoList }: { due: VocabWord[]; total: number; onG
         </p>
       )}
       {revealed && (
-        <div className="mt-4 grid grid-cols-4 gap-2">
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Button variant="outlined" disabled={pending} onClick={() => answer(0)}>
             Errei
           </Button>
