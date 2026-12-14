@@ -14,17 +14,34 @@ import type {
   CefrLevel,
   TcfSimAudioItem,
   TcfSimEvalResult,
+  TcfSimInterviewTurn,
+  TcfSimReadItem,
   TcfSimSpeakTask,
   TcfSimWriteTask,
 } from "@/lib/types";
 
-type SimSection = "co" | "eo" | "ee";
+type SimSection = "co" | "ce" | "eo" | "ee";
+type SessionScores = { co?: number; ce?: number; ee?: number; eo?: number };
 
 export function SimulationStudio({ aiConfigured }: { aiConfigured: boolean }) {
   const [section, setSection] = useState<SimSection>("co");
   const [level, setLevel] = useState<CefrLevel>("B2");
   const [useSources, setUseSources] = useState(true);
   const [banner, setBanner] = useState<string | null>(null);
+  const [scores, setScores] = useState<SessionScores>({});
+  const [savingFull, startSavingFull] = useTransition();
+
+  const filledCount = Object.values(scores).filter((v) => typeof v === "number").length;
+  const coNclc = scores.co !== undefined ? nclcForScore("CO", scores.co) : null;
+  const ceNclc = scores.ce !== undefined ? nclcForScore("CE", scores.ce) : null;
+  const eeNclc = scores.ee !== undefined ? nclcForScore("EE", scores.ee) : null;
+  const eoNclc = scores.eo !== undefined ? nclcForScore("EO", scores.eo) : null;
+  const allNclc7 =
+    filledCount === 4 &&
+    (coNclc?.nclc ?? 0) >= 7 &&
+    (ceNclc?.nclc ?? 0) >= 7 &&
+    (eeNclc?.nclc ?? 0) >= 7 &&
+    (eoNclc?.nclc ?? 0) >= 7;
 
   return (
     <div className="flex flex-col gap-6">
@@ -87,9 +104,10 @@ export function SimulationStudio({ aiConfigured }: { aiConfigured: boolean }) {
         <div className="flex flex-wrap gap-1.5">
           {(
             [
-              ["co", "Sessão de Áudios (CO)", "headphones"],
-              ["eo", "Sessão de Falar (EO)", "record_voice_over"],
-              ["ee", "Sessão de Escrita (EE)", "edit_note"],
+              ["co", "Áudios (CO)", "headphones"],
+              ["ce", "Leitura (CE)", "menu_book"],
+              ["eo", "Falar (EO)", "record_voice_over"],
+              ["ee", "Escrita (EE)", "edit_note"],
             ] as const
           ).map(([id, label, icon]) => (
             <button
@@ -112,14 +130,89 @@ export function SimulationStudio({ aiConfigured }: { aiConfigured: boolean }) {
         </div>
       </Surface>
 
+      {/* Painel do Simulado Completo (CO + CE + EE + EO) */}
+      {filledCount > 0 && (
+        <Surface tone="low" className="ring-1 ring-outline-variant/60">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="type-title-small">Simulado Completo ({filledCount}/4 provas concluídas nesta sessão)</p>
+              <p className="text-on-surface-variant type-body-small">
+                {allNclc7
+                  ? "Parabéns! Você atingiu NCLC 7+ nas 4 habilidades."
+                  : "Complete as 4 sessões para fechar um simulado completo com conversão NCLC."}
+              </p>
+            </div>
+            <Button
+              variant="tonal"
+              icon="save"
+              disabled={savingFull}
+              onClick={() =>
+                startSavingFull(async () => {
+                  const r = await recordSimulationScore({
+                    ...scores,
+                    notes: `Simulado completo no portal (${filledCount}/4 habilidades)`,
+                  });
+                  setBanner(r?.message ?? "Simulado completo salvo no histórico.");
+                })
+              }
+            >
+              Salvar simulado ({filledCount}/4)
+            </Button>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              { label: "CO", val: scores.co, max: 699, nclc: coNclc },
+              { label: "CE", val: scores.ce, max: 699, nclc: ceNclc },
+              { label: "EE", val: scores.ee, max: 20, nclc: eeNclc },
+              { label: "EO", val: scores.eo, max: 20, nclc: eoNclc },
+            ].map((s) => (
+              <div key={s.label} className="rounded-xl bg-surface-container px-3 py-2">
+                <p className="type-label-small text-on-surface-variant">{s.label}</p>
+                <p className="type-title-medium tabular">
+                  {s.val !== undefined ? `${s.val}/${s.max}` : "—"}
+                </p>
+                <p className="type-label-small text-primary">{s.nclc ? `${s.nclc.label} (${s.nclc.cefr})` : "Pendente"}</p>
+              </div>
+            ))}
+          </div>
+        </Surface>
+      )}
+
       {section === "co" && (
-        <CoSimulation level={level} useSources={useSources} aiConfigured={aiConfigured} onNotify={setBanner} />
+        <CoSimulation
+          level={level}
+          useSources={useSources}
+          aiConfigured={aiConfigured}
+          onNotify={setBanner}
+          onScore={(v) => setScores((s) => ({ ...s, co: v }))}
+        />
+      )}
+      {section === "ce" && (
+        <CeSimulation
+          level={level}
+          useSources={useSources}
+          aiConfigured={aiConfigured}
+          onNotify={setBanner}
+          onScore={(v) => setScores((s) => ({ ...s, ce: v }))}
+        />
       )}
       {section === "eo" && (
-        <EoSimulation level={level} useSources={useSources} aiConfigured={aiConfigured} onNotify={setBanner} />
+        <EoSimulation
+          level={level}
+          useSources={useSources}
+          aiConfigured={aiConfigured}
+          onNotify={setBanner}
+          onScore={(v) => setScores((s) => ({ ...s, eo: v }))}
+        />
       )}
       {section === "ee" && (
-        <EeSimulation level={level} useSources={useSources} aiConfigured={aiConfigured} onNotify={setBanner} />
+        <EeSimulation
+          level={level}
+          useSources={useSources}
+          aiConfigured={aiConfigured}
+          onNotify={setBanner}
+          onScore={(v) => setScores((s) => ({ ...s, ee: v }))}
+        />
       )}
     </div>
   );
@@ -131,11 +224,13 @@ function CoSimulation({
   useSources,
   aiConfigured,
   onNotify,
+  onScore,
 }: {
   level: CefrLevel;
   useSources: boolean;
   aiConfigured: boolean;
   onNotify: (m: string) => void;
+  onScore?: (score: number) => void;
 }) {
   const [items, setItems] = useState<TcfSimAudioItem[]>([]);
   const [answers, setAnswers] = useState<number[]>([]);
@@ -194,6 +289,7 @@ function CoSimulation({
     setFinished(true);
     stopFrenchAudio();
     setSpeakingIdx(null);
+    onScore?.(estimatedCo);
     startTransition(async () => {
       let saved = 0;
       for (let i = 0; i < items.length; i += 1) {
@@ -369,6 +465,29 @@ function CoSimulation({
                         <strong>Transcrição:</strong> <em>{it.audio_script}</em>
                       </p>
                       <p className="mt-1 type-body-small text-on-surface-variant">{it.explanation}</p>
+                      {(it.transcript_translation || (it.option_explanations_pt && it.option_explanations_pt.length > 0)) && (
+                        <details className="mt-2 rounded-xl bg-surface-container-low px-3 py-2">
+                          <summary className="cursor-pointer type-label-medium text-primary">
+                            Ver transcrição traduzida e por que as outras estão erradas
+                          </summary>
+                          <div className="mt-2 flex flex-col gap-2 type-body-small text-on-surface-variant">
+                            {it.transcript_translation && (
+                              <p>
+                                <strong>Tradução (PT):</strong> {it.transcript_translation}
+                              </p>
+                            )}
+                            {it.option_explanations_pt && it.option_explanations_pt.length > 0 && (
+                              <ul className="flex flex-col gap-1">
+                                {it.option_explanations_pt.map((exp, ei) => (
+                                  <li key={ei}>
+                                    <strong>{String.fromCharCode(65 + ei)})</strong> {exp}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        </details>
+                      )}
                     </div>
                   )}
                 </li>
@@ -389,17 +508,273 @@ function CoSimulation({
   );
 }
 
+/* ═══════════════════ 1B. SESSÃO DE LEITURA (CE) ═══════════════════ */
+function CeSimulation({
+  level,
+  useSources,
+  aiConfigured,
+  onNotify,
+  onScore,
+}: {
+  level: CefrLevel;
+  useSources: boolean;
+  aiConfigured: boolean;
+  onNotify: (m: string) => void;
+  onScore?: (score: number) => void;
+}) {
+  const [items, setItems] = useState<TcfSimReadItem[]>([]);
+  const [answers, setAnswers] = useState<number[]>([]);
+  const [finished, setFinished] = useState(false);
+  const [secLeft, setSecLeft] = useState(20 * 60);
+  const [timerActive, setTimerActive] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!timerActive || finished) return;
+    const id = setInterval(() => {
+      setSecLeft((s) => (s <= 1 ? 0 : s - 1));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [timerActive, finished]);
+
+  async function generate() {
+    setError(null);
+    setLoading(true);
+    setFinished(false);
+    try {
+      const res = await fetch("/api/simulacao/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ section: "ce", level, useSources }),
+      });
+      const data = (await res.json()) as { items?: TcfSimReadItem[]; error?: string };
+      if (!res.ok || !data.items) {
+        setError(data.error ?? "Erro ao gerar sessão de leitura.");
+        return;
+      }
+      setItems(data.items);
+      setAnswers(new Array(data.items.length).fill(-1));
+      setSecLeft(20 * 60);
+      setTimerActive(true);
+    } catch {
+      setError("Erro de rede ao gerar sessão.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const correctCount = items.reduce((s, it, i) => s + (answers[i] === it.correct_index ? 1 : 0), 0);
+  const estimatedCe = items.length ? Math.round(200 + (correctCount / items.length) * 400) : 0;
+  const nclc = nclcForScore("CE", estimatedCe);
+  const mm = String(Math.floor(secLeft / 60)).padStart(2, "0");
+  const ss = String(secLeft % 60).padStart(2, "0");
+
+  function finishAndLogErrors() {
+    setFinished(true);
+    setTimerActive(false);
+    onScore?.(estimatedCe);
+    startTransition(async () => {
+      let saved = 0;
+      for (let i = 0; i < items.length; i += 1) {
+        const it = items[i];
+        const chosen = answers[i] ?? -1;
+        if (chosen !== it.correct_index) {
+          const r = await quickAddErrorFromAi({
+            category: "compreensao",
+            wrong: chosen >= 0 ? `${it.question} → ${it.options[chosen]}` : it.question,
+            correct: it.options[it.correct_index] ?? "",
+            explanation: it.explanation,
+          });
+          if (r?.ok) saved += 1;
+        }
+      }
+      if (saved > 0) onNotify(`${saved} erro(s) da sessão de leitura salvos no Caderno de erros.`);
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-surface-container-lowest p-4 ring-1 ring-outline-variant/60">
+        <div>
+          <h2 className="type-title-medium">Sessão de Leitura (Compréhension Écrite)</h2>
+          <p className="text-on-surface-variant type-body-small">
+            5 textos autênticos no estilo TCF Canada com QCM, nota estimada (0–699) e tradução comentada.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {items.length > 0 && (
+            <span className="rounded-full bg-surface-container px-3 py-1.5 type-label-large tabular">
+              {mm}:{ss}
+            </span>
+          )}
+          <Button icon="menu_book" disabled={loading || !aiConfigured} onClick={generate}>
+            {loading ? "Gerando textos…" : items.length ? "Nova bateria CE" : "Iniciar sessão CE"}
+          </Button>
+        </div>
+      </div>
+
+      {error && (
+        <p role="alert" className="rounded-md bg-error-container px-3 py-2 text-on-error-container type-body-medium">
+          {error}
+        </p>
+      )}
+
+      {loading && (
+        <AiGeneratingState
+          title="Preparando sua bateria de Compreensão Escrita…"
+          subtitle="Gerando 5 textos autênticos em francês e questões no formato do TCF Canada."
+        />
+      )}
+
+      {!loading && items.length > 0 && (
+        <>
+          {finished && (
+            <Surface tone="primary" className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="type-label-large">Resultado estimado da sessão CE</p>
+                <p className="mt-1 type-headline-small tabular">
+                  {correctCount}/{items.length} acertos · ~{estimatedCe} / 699 ({nclc?.label})
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="tonal"
+                  icon="save"
+                  disabled={pending}
+                  onClick={() =>
+                    startTransition(async () => {
+                      const r = await recordSimulationScore({ ce: estimatedCe, notes: "Simulação CE no portal" });
+                      onNotify(r?.message ?? "Nota salva.");
+                    })
+                  }
+                >
+                  Salvar nota no histórico
+                </Button>
+                <Button
+                  variant="text"
+                  icon="timer"
+                  disabled={pending}
+                  onClick={() =>
+                    startTransition(async () => {
+                      const r = await logPracticeSession({
+                        skill: "CE",
+                        duration_min: 20,
+                        notes: `Simulação CE (${correctCount}/${items.length})`,
+                      });
+                      onNotify(r?.message ?? "Sessão registrada.");
+                    })
+                  }
+                >
+                  Registrar 20 min
+                </Button>
+              </div>
+            </Surface>
+          )}
+
+          <ol className="flex flex-col gap-4">
+            {items.map((it, idx) => {
+              const chosen = answers[idx] ?? -1;
+              return (
+                <li
+                  key={it.id}
+                  className="rounded-[24px] bg-surface-container-lowest p-4 ring-1 ring-outline-variant/60"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Chip tone="primary">Texto {idx + 1}</Chip>
+                    <Chip>{it.level}</Chip>
+                    <span className="type-title-small">{it.title}</span>
+                  </div>
+                  <p className="mt-3 whitespace-pre-wrap rounded-2xl bg-surface-container-low p-3.5 type-body-medium">
+                    {it.passage}
+                  </p>
+                  <p className="mt-3 type-title-small">{it.question}</p>
+                  <div className="mt-2 grid gap-2">
+                    {it.options.map((opt, oi) => {
+                      const sel = chosen === oi;
+                      const right = oi === it.correct_index;
+                      let cls = "border-outline-variant bg-surface-container-low/40 hover:bg-surface-container";
+                      if (finished) {
+                        if (right) cls = "border-[#2e7d32] bg-[#d7ecd3] text-[#0f3a14]";
+                        else if (sel) cls = "border-error bg-error-container text-on-error-container";
+                      } else if (sel) {
+                        cls = "border-primary bg-primary-container text-on-primary-container";
+                      }
+                      return (
+                        <button
+                          key={`${it.id}-${oi}`}
+                          type="button"
+                          disabled={finished}
+                          onClick={() => setAnswers((prev) => prev.map((v, p) => (p === idx ? oi : v)))}
+                          className={`flex items-center gap-3 rounded-xl border px-3 py-2 text-left type-body-medium ${cls}`}
+                        >
+                          <span className="type-label-large">{String.fromCharCode(65 + oi)})</span>
+                          <span className="flex-1">{opt}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {finished && (
+                    <div className="mt-3 border-t border-outline-variant pt-3">
+                      <p className="type-body-small text-on-surface-variant">{it.explanation}</p>
+                      {(it.passage_translation || (it.option_explanations_pt && it.option_explanations_pt.length > 0)) && (
+                        <details className="mt-2 rounded-xl bg-surface-container-low px-3 py-2">
+                          <summary className="cursor-pointer type-label-medium text-primary">
+                            Ver texto traduzido e por que as outras estão erradas
+                          </summary>
+                          <div className="mt-2 flex flex-col gap-2 type-body-small text-on-surface-variant">
+                            {it.passage_translation && (
+                              <p>
+                                <strong>Tradução (PT):</strong> {it.passage_translation}
+                              </p>
+                            )}
+                            {it.option_explanations_pt && it.option_explanations_pt.length > 0 && (
+                              <ul className="flex flex-col gap-1">
+                                {it.option_explanations_pt.map((exp, ei) => (
+                                  <li key={ei}>
+                                    <strong>{String.fromCharCode(65 + ei)})</strong> {exp}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        </details>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+
+          {!finished && (
+            <div className="flex justify-end">
+              <Button icon="check" disabled={pending || answers.some((a) => a === -1)} onClick={finishAndLogErrors}>
+                Finalizar e corrigir sessão CE
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /* ═══════════════════ 2. SESSÃO DE FALAR (EO) ═══════════════════ */
 function EoSimulation({
   level,
   useSources,
   aiConfigured,
   onNotify,
+  onScore,
 }: {
   level: CefrLevel;
   useSources: boolean;
   aiConfigured: boolean;
   onNotify: (m: string) => void;
+  onScore?: (score: number) => void;
 }) {
   const [tasks, setTasks] = useState<TcfSimSpeakTask[]>([]);
   const [activeIdx, setActiveIdx] = useState(0);
@@ -415,6 +790,11 @@ function EoSimulation({
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+
+  // Entrevista ao vivo (Tâche 2)
+  const [interviewTurns, setInterviewTurns] = useState<TcfSimInterviewTurn[]>([]);
+  const [interviewInput, setInterviewInput] = useState("");
+  const [interviewLoading, setInterviewLoading] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
@@ -557,7 +937,14 @@ function EoSimulation({
         setError(data.error ?? "Não foi possível avaliar a fala.");
         return;
       }
-      setEvals((prev) => prev.map((v, i) => (i === activeIdx ? data.result! : v)));
+      setEvals((prev) => {
+        const next = prev.map((v, i) => (i === activeIdx ? data.result! : v));
+        const sc = next.filter((e): e is TcfSimEvalResult => e !== null);
+        if (sc.length > 0) {
+          onScore?.(Math.round((sc.reduce((s, e) => s + e.score, 0) / sc.length) * 2) / 2);
+        }
+        return next;
+      });
       if (data.addedErrors && data.addedErrors > 0) {
         onNotify(`${data.addedErrors} erro(s) salvos automaticamente no Caderno de erros.`);
       }
@@ -566,6 +953,73 @@ function EoSimulation({
     } finally {
       setEvaluating(false);
     }
+  }
+
+  async function sendInterviewTurn(raw?: string) {
+    const t = tasks[activeIdx];
+    const msg = (raw ?? interviewInput).trim();
+    if (!t || !msg || interviewLoading) return;
+    setError(null);
+    setInterviewLoading(true);
+    const nextHistory: TcfSimInterviewTurn[] = [...interviewTurns, { role: "candidate", text: msg }];
+    setInterviewTurns(nextHistory);
+    if (!raw) setInterviewInput("");
+    try {
+      const res = await fetch("/api/simulacao/interview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          level,
+          promptFr: t.prompt_fr,
+          userMessage: msg,
+          history: interviewTurns,
+        }),
+      });
+      const data = (await res.json()) as { reply_fr?: string; error?: string };
+      if (!res.ok || !data.reply_fr) {
+        setError(data.error ?? "Não foi possível obter resposta do examinador.");
+        return;
+      }
+      setInterviewTurns((prev) => [...prev, { role: "examiner", text: data.reply_fr! }]);
+      speakFrench(data.reply_fr, { rate: 0.95 });
+    } catch {
+      setError("Erro de rede na entrevista.");
+    } finally {
+      setInterviewLoading(false);
+    }
+  }
+
+  function dictateInterviewTurn() {
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        start: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        start: () => void;
+      };
+    };
+    const SR = win.SpeechRecognition ?? win.webkitSpeechRecognition;
+    if (!SR) {
+      onNotify("Ditado automático não suportado neste navegador; digite sua pergunta em francês.");
+      return;
+    }
+    const rec = new SR();
+    rec.lang = "fr-FR";
+    rec.interimResults = false;
+    rec.onresult = (ev) => {
+      const text = Array.from(ev.results)
+        .map((r) => r[0]?.transcript ?? "")
+        .join(" ")
+        .trim();
+      if (text) setInterviewInput((prev) => (prev ? `${prev} ${text}` : text));
+    };
+    rec.start();
   }
 
   const current = tasks[activeIdx];
@@ -709,6 +1163,92 @@ function EoSimulation({
               </div>
             )}
 
+            {current.tache === 2 && (
+              <div className="mt-4 rounded-2xl border border-outline-variant bg-surface-container-low p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="type-title-small">Entrevista ao vivo com examinador de IA (Tâche 2)</p>
+                    <p className="text-on-surface-variant type-body-small">
+                      Faça suas perguntas em francês; a IA responde em voz alta como o interlocutor da prova.
+                    </p>
+                  </div>
+                  {interviewTurns.some((t) => t.role === "candidate") && (
+                    <Button
+                      variant="tonal"
+                      icon="content_copy"
+                      onClick={() => {
+                        const cand = interviewTurns
+                          .filter((t) => t.role === "candidate")
+                          .map((t) => t.text)
+                          .join("\n");
+                        setTranscripts((prev) => prev.map((v, i) => (i === 1 ? cand : v)));
+                      }}
+                    >
+                      Usar falas na avaliação
+                    </Button>
+                  )}
+                </div>
+
+                {interviewTurns.length > 0 && (
+                  <div className="mt-3 flex max-h-60 flex-col gap-2 overflow-y-auto rounded-xl bg-surface-container-lowest p-3">
+                    {interviewTurns.map((turn, ti) => (
+                      <div
+                        key={ti}
+                        className={`max-w-[88%] rounded-2xl px-3 py-2 type-body-medium ${
+                          turn.role === "candidate"
+                            ? "ml-auto bg-primary-container text-on-primary-container"
+                            : "bg-surface-container text-on-surface"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="type-label-small opacity-75">
+                            {turn.role === "candidate" ? "Você" : "Examinateur"}
+                          </span>
+                          {turn.role === "examiner" && (
+                            <button
+                              type="button"
+                              aria-label="Ouvir resposta do examinador"
+                              onClick={() => speakFrench(turn.text, { rate: 0.95 })}
+                              className="text-primary hover:opacity-80"
+                            >
+                              <Icon name="volume_up" size={16} />
+                            </button>
+                          )}
+                        </div>
+                        <p className="mt-0.5">{turn.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={interviewInput}
+                    onChange={(e) => setInterviewInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void sendInterviewTurn();
+                      }
+                    }}
+                    placeholder="Pergunte em francês (ex.: Bonjour, quels sont les horaires ?)"
+                    className="min-w-0 flex-1 rounded-xl border border-outline bg-surface-container-lowest px-3 py-2 type-body-medium outline-none focus:border-primary"
+                  />
+                  <Button variant="tonal" icon="mic" onClick={dictateInterviewTurn}>
+                    Ditar
+                  </Button>
+                  <Button
+                    icon="send"
+                    disabled={interviewLoading || !interviewInput.trim()}
+                    onClick={() => void sendInterviewTurn()}
+                  >
+                    {interviewLoading ? "Respondendo…" : "Enviar"}
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <div className="mt-4 flex flex-col gap-2">
               <div className="flex items-center justify-between">
                 <span className="type-label-medium text-on-surface-variant">Transcrição / texto da sua fala</span>
@@ -759,11 +1299,13 @@ function EeSimulation({
   useSources,
   aiConfigured,
   onNotify,
+  onScore,
 }: {
   level: CefrLevel;
   useSources: boolean;
   aiConfigured: boolean;
   onNotify: (m: string) => void;
+  onScore?: (score: number) => void;
 }) {
   const [tasks, setTasks] = useState<TcfSimWriteTask[]>([]);
   const [activeIdx, setActiveIdx] = useState(0);
@@ -834,7 +1376,14 @@ function EeSimulation({
         setError(data.error ?? "Não foi possível corrigir a tarefa.");
         return;
       }
-      setEvals((prev) => prev.map((v, i) => (i === activeIdx ? data.result! : v)));
+      setEvals((prev) => {
+        const next = prev.map((v, i) => (i === activeIdx ? data.result! : v));
+        const sc = next.filter((e): e is TcfSimEvalResult => e !== null);
+        if (sc.length > 0) {
+          onScore?.(Math.round((sc.reduce((s, e) => s + e.score, 0) / sc.length) * 2) / 2);
+        }
+        return next;
+      });
       if (data.addedErrors && data.addedErrors > 0) {
         onNotify(`${data.addedErrors} erro(s) salvos automaticamente no Caderno de erros.`);
       }

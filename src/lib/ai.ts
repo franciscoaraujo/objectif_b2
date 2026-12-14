@@ -8,6 +8,8 @@ import type {
   EeEvaluation,
   EoContent,
   ErrorCategory,
+  ErrorDrillItem,
+  ErrorEntry,
   ExerciseMode,
   QcmContent,
   Skill,
@@ -15,6 +17,8 @@ import type {
   StudySource,
   TcfSimAudioItem,
   TcfSimEvalResult,
+  TcfSimInterviewTurn,
+  TcfSimReadItem,
   TcfSimSpeakTask,
   TcfSimWriteTask,
   WordGender,
@@ -645,11 +649,12 @@ Regras: "score" é um número de 0 a 20 (pode usar .5); "category" deve ser um d
 }
 
 export async function generateTcfSimulationSection(args: {
-  section: "co" | "eo" | "ee";
+  section: "co" | "ce" | "eo" | "ee";
   level: CefrLevel;
   sources?: Pick<StudySource, "title" | "page_count" | "extracted_text" | "pages_json">[];
 }): Promise<
   | { section: "co"; items: TcfSimAudioItem[] }
+  | { section: "ce"; items: TcfSimReadItem[] }
   | { section: "eo"; tasks: TcfSimSpeakTask[] }
   | { section: "ee"; tasks: TcfSimWriteTask[] }
 > {
@@ -670,10 +675,17 @@ Retorne APENAS um JSON válido:
       "level": "A2",
       "audio_title": "Título curto em francês",
       "audio_script": "Texto exato que será falado em francês.",
+      "transcript_translation": "Tradução natural do áudio para português.",
       "question": "Pergunta em francês sobre o áudio",
       "options": ["Opção A", "Opção B", "Opção C", "Opção D"],
       "correct_index": 0,
-      "explanation": "Explicação objetiva em português."
+      "explanation": "Explicação objetiva em português sobre a resposta certa.",
+      "option_explanations_pt": [
+        "Por que a opção A está certa ou errada (em português)",
+        "Por que a opção B está certa ou errada",
+        "Por que a opção C está certa ou errada",
+        "Por que a opção D está certa ou errada"
+      ]
     }
   ]
 }`;
@@ -682,18 +694,70 @@ Retorne APENAS um JSON válido:
       const opts = Array.isArray(it?.options) ? it.options.slice(0, 4).map(String) : ["A", "B", "C", "D"];
       while (opts.length < 4) opts.push("—");
       const lvl = (["A1", "A2", "B1", "B2"].includes(String(it?.level)) ? it.level : args.level) as CefrLevel;
+      const optExp = Array.isArray(it?.option_explanations_pt) ? it.option_explanations_pt.slice(0, 4).map(String) : undefined;
       return {
         id: String(it?.id ?? `co${i + 1}`),
         level: lvl,
         audio_title: String(it?.audio_title ?? `Extrait ${i + 1}`),
         audio_script: String(it?.audio_script ?? ""),
+        transcript_translation: it?.transcript_translation ? String(it.transcript_translation) : undefined,
         question: String(it?.question ?? ""),
         options: opts,
         correct_index: Math.min(3, Math.max(0, Number(it?.correct_index) || 0)),
         explanation: String(it?.explanation ?? ""),
+        option_explanations_pt: optExp,
       };
     });
     return { section: "co", items };
+  }
+
+  if (args.section === "ce") {
+    const prompt = `Você é examinador oficial do TCF Canada criando uma sessão simulada de Compréhension Écrite (CE) com progressão até o nível ${args.level}.
+Gere 5 textos curtos e autênticos em francês (cada texto entre 50 e 140 palavras: aviso de serviço, e-mail profissional, anúncio, breve artigo de jornal/sociedade), cada um com 1 questão QCM de 4 opções (A–D).
+${refBlock}
+
+Retorne APENAS um JSON válido:
+{
+  "items": [
+    {
+      "id": "ce1",
+      "level": "B1",
+      "title": "Título curto em francês",
+      "passage": "Texto completo em francês.",
+      "passage_translation": "Tradução fiel do texto para português.",
+      "question": "Pergunta em francês sobre o texto",
+      "options": ["Opção A", "Opção B", "Opção C", "Opção D"],
+      "correct_index": 0,
+      "explanation": "Explicação objetiva em português sobre a resposta certa.",
+      "option_explanations_pt": [
+        "Por que a opção A está certa ou errada (em português)",
+        "Por que a opção B está certa ou errada",
+        "Por que a opção C está certa ou errada",
+        "Por que a opção D está certa ou errada"
+      ]
+    }
+  ]
+}`;
+    const parsed = JSON.parse(extractJsonBlock(await runPrompt(prompt, true))) as { items?: Record<string, unknown>[] };
+    const items: TcfSimReadItem[] = (Array.isArray(parsed.items) ? parsed.items : []).slice(0, 6).map((it, i) => {
+      const opts = Array.isArray(it?.options) ? it.options.slice(0, 4).map(String) : ["A", "B", "C", "D"];
+      while (opts.length < 4) opts.push("—");
+      const lvl = (["A1", "A2", "B1", "B2"].includes(String(it?.level)) ? it.level : args.level) as CefrLevel;
+      const optExp = Array.isArray(it?.option_explanations_pt) ? it.option_explanations_pt.slice(0, 4).map(String) : undefined;
+      return {
+        id: String(it?.id ?? `ce${i + 1}`),
+        level: lvl,
+        title: String(it?.title ?? `Document ${i + 1}`),
+        passage: String(it?.passage ?? ""),
+        passage_translation: it?.passage_translation ? String(it.passage_translation) : undefined,
+        question: String(it?.question ?? ""),
+        options: opts,
+        correct_index: Math.min(3, Math.max(0, Number(it?.correct_index) || 0)),
+        explanation: String(it?.explanation ?? ""),
+        option_explanations_pt: optExp,
+      };
+    });
+    return { section: "ce", items };
   }
 
   if (args.section === "eo") {
@@ -823,4 +887,80 @@ Retorne APENAS um JSON válido:
       }))
       .filter((e) => e.wrong && e.correct),
   };
+}
+
+export async function replyTcfOralInterviewTurn(args: {
+  level: CefrLevel;
+  promptFr: string;
+  history: TcfSimInterviewTurn[];
+  userMessage: string;
+}): Promise<{ reply_fr: string }> {
+  const transcript = args.history
+    .slice(-8)
+    .map((h) => `${h.role === "examiner" ? "Examinateur" : "Candidat"}: ${h.text}`)
+    .join("\n");
+  const prompt = `Você é o examinador/interlocutor oficial do TCF Canada na Expression Orale — Tâche 2 (Exercice en interaction, nível ${args.level}).
+Cenário da prova:
+${args.promptFr}
+
+Histórico da conversa até aqui:
+${transcript || "(início da interação)"}
+
+Última fala do candidato:
+"${args.userMessage}"
+
+Responda APENAS em francês natural e realista (1 a 3 frases curtas, como um atendente, colega, amigo ou funcionário da situação proposta), respondendo ao que o candidato perguntou ou disse e mantendo o diálogo aberto para ele continuar perguntando. Não traduza para português e não dê aula de gramática agora.
+
+Retorne APENAS um JSON válido:
+{ "reply_fr": "..." }`;
+  const parsed = JSON.parse(extractJsonBlock(await runPrompt(prompt, true))) as { reply_fr?: string };
+  return { reply_fr: String(parsed.reply_fr ?? "Oui, bien sûr. Vous avez d'autres questions ?").trim() };
+}
+
+export async function generateErrorDrill(
+  entries: Pick<ErrorEntry, "category" | "wrong" | "correct" | "explanation">[],
+): Promise<ErrorDrillItem[]> {
+  const sample = entries.slice(0, 12);
+  const formatted = sample
+    .map(
+      (e, i) =>
+        `${i + 1}. [${e.category}] Errado: "${e.wrong}" -> Correto: "${e.correct}"${e.explanation ? ` (${e.explanation})` : ""}`,
+    )
+    .join("\n");
+  const prompt = `Você é um professor especialista em francês para o TCF Canada.
+Crie um treino rápido de 5 questões objetivas (QCM, 4 opções) focado EXATAMENTE nos erros reais que este aluno cometeu abaixo, para testar se ele já domina as correções sem repetir os mesmos deslizes:
+
+${formatted}
+
+Retorne APENAS um JSON válido:
+{
+  "items": [
+    {
+      "id": "d1",
+      "category": "gramatica",
+      "prompt_pt": "Instrução curta em português (ex.: Escolha a frase correta sem erro de concordância)",
+      "sentence": "Frase ou contexto em francês com lacuna (___) ou pergunta objetiva",
+      "options": ["Opção A", "Opção B", "Opção C", "Opção D"],
+      "correct_index": 0,
+      "explanation_pt": "Explicação curta em português lembrando a regra do erro."
+    }
+  ]
+}`;
+  const parsed = JSON.parse(extractJsonBlock(await runPrompt(prompt, true))) as { items?: Record<string, unknown>[] };
+  return (Array.isArray(parsed.items) ? parsed.items : []).slice(0, 6).map((it, i) => {
+    const opts = Array.isArray(it?.options) ? it.options.slice(0, 4).map(String) : ["A", "B", "C", "D"];
+    while (opts.length < 4) opts.push("—");
+    const cat = (VALID_ERROR_CATS.has(String(it?.category) as ErrorCategory)
+      ? it.category
+      : sample[i % sample.length]?.category ?? "gramatica") as ErrorCategory;
+    return {
+      id: String(it?.id ?? `d${i + 1}`),
+      category: cat,
+      prompt_pt: String(it?.prompt_pt ?? "Escolha a alternativa correta:"),
+      sentence: String(it?.sentence ?? ""),
+      options: opts,
+      correct_index: Math.min(3, Math.max(0, Number(it?.correct_index) || 0)),
+      explanation_pt: String(it?.explanation_pt ?? ""),
+    };
+  });
 }

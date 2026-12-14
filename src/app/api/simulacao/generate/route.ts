@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { generateTcfSimulationSection } from "@/lib/ai";
 
 const bodySchema = z.object({
-  section: z.enum(["co", "eo", "ee"]),
+  section: z.enum(["co", "ce", "eo", "ee"]),
   level: z.enum(["A1", "A2", "B1", "B2"]).default("B2"),
   useSources: z.boolean().default(true),
 });

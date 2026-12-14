@@ -242,10 +242,40 @@ export type TcfSimAudioItem = {
   level: CefrLevel;
   audio_title: string;
   audio_script: string;
+  transcript_translation?: string;
   question: string;
   options: string[];
   correct_index: number;
   explanation: string;
+  option_explanations_pt?: string[];
+};
+
+export type TcfSimReadItem = {
+  id: string;
+  level: CefrLevel;
+  title: string;
+  passage: string;
+  passage_translation?: string;
+  question: string;
+  options: string[];
+  correct_index: number;
+  explanation: string;
+  option_explanations_pt?: string[];
+};
+
+export type TcfSimInterviewTurn = {
+  role: "examiner" | "candidate";
+  text: string;
+};
+
+export type ErrorDrillItem = {
+  id: string;
+  category: ErrorCategory;
+  prompt_pt: string;
+  sentence: string;
+  options: string[];
+  correct_index: number;
+  explanation_pt: string;
 };
 
 export type TcfSimSpeakTask = {
