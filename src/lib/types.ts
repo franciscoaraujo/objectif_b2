@@ -206,6 +206,12 @@ export type EoContent = {
   b2_connectors: string[];
 };
 
+export type TcfEvalCriterion = {
+  name: string;
+  score: number;
+  comment: string;
+};
+
 export type EeEvaluation = {
   text: string;
   word_count: number;
@@ -213,6 +219,7 @@ export type EeEvaluation = {
   nclc_label: string;
   feedback_pt: string;
   corrected_text: string;
+  criteria_breakdown?: TcfEvalCriterion[];
   errors: { category: ErrorCategory; wrong: string; correct: string; explanation: string }[];
 };
 
@@ -300,5 +307,6 @@ export type TcfSimEvalResult = {
   nclc_label: string;
   feedback_pt: string;
   corrected_text: string;
+  criteria_breakdown?: TcfEvalCriterion[];
   errors: { category: ErrorCategory; wrong: string; correct: string; explanation: string }[];
 };

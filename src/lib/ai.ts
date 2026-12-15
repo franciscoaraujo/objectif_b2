@@ -15,6 +15,7 @@ import type {
   Skill,
   StudyAiPlanData,
   StudySource,
+  TcfEvalCriterion,
   TcfSimAudioItem,
   TcfSimEvalResult,
   TcfSimInterviewTurn,
@@ -591,6 +592,18 @@ ${context}`;
   };
 }
 
+function parseCriteriaBreakdown(raw: unknown): TcfEvalCriterion[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  return raw.slice(0, 4).map((c) => {
+    const rec = c as Record<string, unknown>;
+    return {
+      name: String(rec?.name ?? "Critério").trim(),
+      score: Math.min(20, Math.max(0, Math.round((Number(rec?.score) || 0) * 2) / 2)),
+      comment: String(rec?.comment ?? "").trim(),
+    };
+  });
+}
+
 export async function evaluateWrittenResponse(args: {
   promptFr: string;
   minWords: number;
@@ -614,6 +627,12 @@ Retorne APENAS um JSON válido:
   "score": 11,
   "feedback_pt": "Comentário objetivo em português sobre adequação à tarefa, coesão, vocabulário e gramática (2 a 4 frases).",
   "corrected_text": "Versão integral do texto corrigida em francês natural (mantendo a ideia do aluno).",
+  "criteria_breakdown": [
+    { "name": "Adequação à tarefa", "score": 12, "comment": "Comentário curto em português" },
+    { "name": "Coerência e coesão", "score": 11, "comment": "Comentário curto em português" },
+    { "name": "Variedade lexical", "score": 10.5, "comment": "Comentário curto em português" },
+    { "name": "Precisão gramatical", "score": 10.5, "comment": "Comentário curto em português" }
+  ],
   "errors": [
     {
       "category": "gramatica",
@@ -637,6 +656,7 @@ Regras: "score" é um número de 0 a 20 (pode usar .5); "category" deve ser um d
     nclc_label: nclc ? `${nclc.label} (${nclc.cefr})` : "—",
     feedback_pt: String(parsed.feedback_pt ?? ""),
     corrected_text: String(parsed.corrected_text ?? args.studentText),
+    criteria_breakdown: parseCriteriaBreakdown(parsed.criteria_breakdown),
     errors: rawErrors.slice(0, 10).map((e: Record<string, unknown>) => ({
       category: (VALID_ERROR_CATS.has(String(e?.category) as ErrorCategory)
         ? e.category
@@ -651,6 +671,7 @@ Regras: "score" é um número de 0 a 20 (pode usar .5); "category" deve ser um d
 export async function generateTcfSimulationSection(args: {
   section: "co" | "ce" | "eo" | "ee";
   level: CefrLevel;
+  count?: 5 | 15 | 39;
   sources?: Pick<StudySource, "title" | "page_count" | "extracted_text" | "pages_json">[];
 }): Promise<
   | { section: "co"; items: TcfSimAudioItem[] }
@@ -662,16 +683,22 @@ export async function generateTcfSimulationSection(args: {
     ? `\nInspire-se quando útil nos materiais de estudo do aluno abaixo:\n${buildSourcesContext(args.sources)}`
     : "\nUse temas autênticos da vida cotidiana, trabalho, serviços e sociedade no Canadá/França (formato oficial TCF Canada).";
 
+  const totalCount = args.count ?? 5;
+  const batchSizes = totalCount === 39 ? [13, 13, 13] : totalCount === 15 ? [8, 7] : [totalCount];
+
   if (args.section === "co") {
-    const prompt = `Você é examinador oficial do TCF Canada criando uma sessão simulada de Compréhension Orale (CO) com progressão até o nível ${args.level}.
-Gere 5 faixas de áudio independentes e curtas (cada áudio de 45 a 110 palavras em francês natural, variando entre diálogos, avisos, entrevistas e trechos de rádio), cada uma com 1 questão QCM de 4 opções (A–D).
+    const batches = await Promise.all(
+      batchSizes.map(async (batchLen, bIdx) => {
+        const startNum = batchSizes.slice(0, bIdx).reduce((a, b) => a + b, 0) + 1;
+        const prompt = `Você é examinador oficial do TCF Canada criando a parte ${bIdx + 1}/${batchSizes.length} de uma sessão simulada de Compréhension Orale (CO) com progressão até o nível ${args.level}.
+Gere exatamente ${batchLen} faixas de áudio independentes e curtas (cada áudio de 40 a 105 palavras em francês natural, variando entre diálogos, avisos, entrevistas e trechos de rádio), cada uma com 1 questão QCM de 4 opções (A–D). Numere os IDs a partir de "co${startNum}".
 ${refBlock}
 
 Retorne APENAS um JSON válido:
 {
   "items": [
     {
-      "id": "co1",
+      "id": "co${startNum}",
       "level": "A2",
       "audio_title": "Título curto em francês",
       "audio_script": "Texto exato que será falado em francês.",
@@ -689,14 +716,17 @@ Retorne APENAS um JSON válido:
     }
   ]
 }`;
-    const parsed = JSON.parse(extractJsonBlock(await runPrompt(prompt, true))) as { items?: Record<string, unknown>[] };
-    const items = (Array.isArray(parsed.items) ? parsed.items : []).slice(0, 6).map((it, i) => {
+        const parsed = JSON.parse(extractJsonBlock(await runPrompt(prompt, true))) as { items?: Record<string, unknown>[] };
+        return Array.isArray(parsed.items) ? parsed.items.slice(0, batchLen) : [];
+      }),
+    );
+    const items = batches.flat().slice(0, totalCount).map((it, i) => {
       const opts = Array.isArray(it?.options) ? it.options.slice(0, 4).map(String) : ["A", "B", "C", "D"];
       while (opts.length < 4) opts.push("—");
       const lvl = (["A1", "A2", "B1", "B2"].includes(String(it?.level)) ? it.level : args.level) as CefrLevel;
       const optExp = Array.isArray(it?.option_explanations_pt) ? it.option_explanations_pt.slice(0, 4).map(String) : undefined;
       return {
-        id: String(it?.id ?? `co${i + 1}`),
+        id: `co${i + 1}`,
         level: lvl,
         audio_title: String(it?.audio_title ?? `Extrait ${i + 1}`),
         audio_script: String(it?.audio_script ?? ""),
@@ -712,15 +742,18 @@ Retorne APENAS um JSON válido:
   }
 
   if (args.section === "ce") {
-    const prompt = `Você é examinador oficial do TCF Canada criando uma sessão simulada de Compréhension Écrite (CE) com progressão até o nível ${args.level}.
-Gere 5 textos curtos e autênticos em francês (cada texto entre 50 e 140 palavras: aviso de serviço, e-mail profissional, anúncio, breve artigo de jornal/sociedade), cada um com 1 questão QCM de 4 opções (A–D).
+    const batches = await Promise.all(
+      batchSizes.map(async (batchLen, bIdx) => {
+        const startNum = batchSizes.slice(0, bIdx).reduce((a, b) => a + b, 0) + 1;
+        const prompt = `Você é examinador oficial do TCF Canada criando a parte ${bIdx + 1}/${batchSizes.length} de uma sessão simulada de Compréhension Écrite (CE) com progressão até o nível ${args.level}.
+Gere exatamente ${batchLen} textos curtos e autênticos em francês (cada texto entre 45 e 135 palavras: aviso de serviço, e-mail profissional, anúncio, breve artigo de jornal/sociedade), cada um com 1 questão QCM de 4 opções (A–D). Numere os IDs a partir de "ce${startNum}".
 ${refBlock}
 
 Retorne APENAS um JSON válido:
 {
   "items": [
     {
-      "id": "ce1",
+      "id": "ce${startNum}",
       "level": "B1",
       "title": "Título curto em francês",
       "passage": "Texto completo em francês.",
@@ -738,14 +771,17 @@ Retorne APENAS um JSON válido:
     }
   ]
 }`;
-    const parsed = JSON.parse(extractJsonBlock(await runPrompt(prompt, true))) as { items?: Record<string, unknown>[] };
-    const items: TcfSimReadItem[] = (Array.isArray(parsed.items) ? parsed.items : []).slice(0, 6).map((it, i) => {
+        const parsed = JSON.parse(extractJsonBlock(await runPrompt(prompt, true))) as { items?: Record<string, unknown>[] };
+        return Array.isArray(parsed.items) ? parsed.items.slice(0, batchLen) : [];
+      }),
+    );
+    const items: TcfSimReadItem[] = batches.flat().slice(0, totalCount).map((it, i) => {
       const opts = Array.isArray(it?.options) ? it.options.slice(0, 4).map(String) : ["A", "B", "C", "D"];
       while (opts.length < 4) opts.push("—");
       const lvl = (["A1", "A2", "B1", "B2"].includes(String(it?.level)) ? it.level : args.level) as CefrLevel;
       const optExp = Array.isArray(it?.option_explanations_pt) ? it.option_explanations_pt.slice(0, 4).map(String) : undefined;
       return {
-        id: String(it?.id ?? `ce${i + 1}`),
+        id: `ce${i + 1}`,
         level: lvl,
         title: String(it?.title ?? `Document ${i + 1}`),
         passage: String(it?.passage ?? ""),
@@ -857,6 +893,12 @@ Retorne APENAS um JSON válido:
   "score": 11,
   "feedback_pt": "Avaliação objetiva em português sobre pontos fortes e o que ajustar para B2/NCLC 7+.",
   "corrected_text": "Versão aprimorada em francês natural para o candidato treinar a repetição.",
+  "criteria_breakdown": [
+    { "name": "Adequação à tarefa", "score": 12, "comment": "Comentário curto em português" },
+    { "name": "Coerência e coesão", "score": 11, "comment": "Comentário curto em português" },
+    { "name": "Variedade lexical", "score": 10.5, "comment": "Comentário curto em português" },
+    { "name": "Precisão gramatical", "score": 10.5, "comment": "Comentário curto em português" }
+  ],
   "errors": [
     {
       "category": "gramatica",
@@ -875,6 +917,7 @@ Retorne APENAS um JSON válido:
     nclc_label: nclc ? `${nclc.label} (${nclc.cefr})` : "—",
     feedback_pt: String(parsed.feedback_pt ?? ""),
     corrected_text: String(parsed.corrected_text ?? args.transcript),
+    criteria_breakdown: parseCriteriaBreakdown(parsed.criteria_breakdown),
     errors: rawErrors
       .slice(0, 8)
       .map((e: Record<string, unknown>) => ({
@@ -963,4 +1006,67 @@ Retorne APENAS um JSON válido:
       explanation_pt: String(it?.explanation_pt ?? ""),
     };
   });
+}
+
+export async function transcribeFrenchAudio(audioBlob: Blob): Promise<string> {
+  const cfg = await resolveActiveAiConfig();
+  if (!cfg) {
+    throw new Error("Nenhuma IA ativa configurada. Configure Groq, OpenAI ou Gemini em Configurar IAs.");
+  }
+
+  if (cfg.provider === "openai" || cfg.provider === "openai_compatible") {
+    const base = (cfg.baseUrl?.trim() || "https://api.openai.com/v1").replace(/\/+$/, "");
+    const model = base.includes("groq.com") ? "whisper-large-v3-turbo" : "whisper-1";
+    const form = new FormData();
+    form.append("file", audioBlob, "speech.webm");
+    form.append("model", model);
+    form.append("language", "fr");
+
+    const res = await fetch(`${base}/audio/transcriptions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cfg.apiKey}` },
+      body: form,
+    });
+    if (!res.ok) {
+      const msg = await res.text();
+      throw new Error(
+        `Transcrição indisponível neste provedor (${res.status}). Use Groq/OpenAI/Gemini ou o ditado do navegador. ${msg.slice(0, 120)}`,
+      );
+    }
+    const json = (await res.json()) as { text?: string };
+    return String(json.text ?? "").trim();
+  }
+
+  if (cfg.provider === "gemini") {
+    const buf = Buffer.from(await audioBlob.arrayBuffer());
+    const base64 = buf.toString("base64");
+    const mimeType = audioBlob.type || "audio/webm";
+    const model = cfg.model || "gemini-2.5-flash";
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: "Transcreva exatamente o que foi falado em francês neste áudio. Retorne apenas a transcrição." },
+                { inlineData: { mimeType, data: base64 } },
+              ],
+            },
+          ],
+        }),
+      },
+    );
+    if (!res.ok) {
+      throw new Error(`Erro Gemini na transcrição (${res.status}).`);
+    }
+    const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+    return (data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "").trim();
+  }
+
+  throw new Error(
+    "O provedor ativo não suporta transcrição de áudio direta. Use Groq, OpenAI ou Gemini para transcrever gravações, ou use o botão Ditar em francês.",
+  );
 }

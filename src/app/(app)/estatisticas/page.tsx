@@ -6,6 +6,7 @@ import { nclcForScore } from "@/lib/tcf-scale";
 import type { MockExam, Skill } from "@/lib/types";
 import { EmptyState, PageHeader, SectionTitle, Surface } from "@/components/layout-parts";
 import { ExamChart, SkillHoursChart, WeeklyHoursChart } from "./charts";
+import { NclcCalculator } from "./nclc-calculator";
 
 export const metadata = { title: "Estatísticas" };
 
@@ -96,7 +97,7 @@ export default async function StatsPage() {
 
       <h2 className="mt-8 mb-3 text-[18px] leading-6 font-semibold tracking-tight">Evolução dos simulados</h2>
       {exams.length === 0 ? (
-        <EmptyState icon="show_chart" title="Nenhuma nota registrada" description="Registre notas em Provas para acompanhar a evolução." />
+        <EmptyState icon="show_chart" title="Nenhuma nota registrada" description="Registre notas em Simulação para acompanhar a evolução." />
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           {hasCoCe && (
@@ -113,6 +114,13 @@ export default async function StatsPage() {
           )}
         </div>
       )}
+
+      <NclcCalculator
+        initialCo={lastExam?.co}
+        initialCe={lastExam?.ce}
+        initialEe={lastExam?.ee}
+        initialEo={lastExam?.eo}
+      />
     </>
   );
 }

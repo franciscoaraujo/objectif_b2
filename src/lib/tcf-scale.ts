@@ -58,6 +58,41 @@ export const NCLC7_THRESHOLD: Record<TcfSkill, number> = {
   EO: 10,
 };
 
+export const NCLC9_THRESHOLD: Record<TcfSkill, number> = {
+  CO: 523,
+  CE: 524,
+  EE: 14,
+  EO: 14,
+};
+
+export function estimateFrenchCrsBonus(scores: Partial<Record<TcfSkill, number | null | undefined>>): {
+  nclc7Count: number;
+  nclc9Count: number;
+  allNclc7: boolean;
+  allNclc9: boolean;
+  crsBonusWithEnglish: number;
+  crsBonusFrenchOnly: number;
+} {
+  const skills: TcfSkill[] = ["CO", "CE", "EE", "EO"];
+  let nclc7Count = 0;
+  let nclc9Count = 0;
+  for (const s of skills) {
+    const res = nclcForScore(s, scores[s]);
+    if (res && res.nclc >= 7) nclc7Count += 1;
+    if (res && res.nclc >= 9) nclc9Count += 1;
+  }
+  const allNclc7 = nclc7Count === 4;
+  const allNclc9 = nclc9Count === 4;
+  return {
+    nclc7Count,
+    nclc9Count,
+    allNclc7,
+    allNclc9,
+    crsBonusWithEnglish: allNclc7 ? 50 : 0,
+    crsBonusFrenchOnly: allNclc7 ? 25 : 0,
+  };
+}
+
 export function nclcForScore(skill: TcfSkill, score: number | null | undefined): NclcResult | null {
   if (score === null || score === undefined || Number.isNaN(score)) return null;
   for (const band of BANDS[skill]) {

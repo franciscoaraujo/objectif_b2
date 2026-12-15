@@ -4,9 +4,12 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { generateTcfSimulationSection } from "@/lib/ai";
 
+export const maxDuration = 60;
+
 const bodySchema = z.object({
   section: z.enum(["co", "ce", "eo", "ee"]),
   level: z.enum(["A1", "A2", "B1", "B2"]).default("B2"),
+  count: z.union([z.literal(5), z.literal(15), z.literal(39)]).optional(),
   useSources: z.boolean().default(true),
 });
 
@@ -37,6 +40,7 @@ export async function POST(request: Request) {
     const result = await generateTcfSimulationSection({
       section: parsed.data.section,
       level: parsed.data.level,
+      count: parsed.data.count,
       sources,
     });
     return NextResponse.json(result, { status: 200 });

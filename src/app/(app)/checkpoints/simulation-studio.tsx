@@ -236,6 +236,7 @@ function CoSimulation({
   const [answers, setAnswers] = useState<number[]>([]);
   const [playedCounts, setPlayedCounts] = useState<number[]>([]);
   const [examMode, setExamMode] = useState(true);
+  const [count, setCount] = useState<5 | 15 | 39>(5);
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
   const [finished, setFinished] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -252,7 +253,7 @@ function CoSimulation({
       const res = await fetch("/api/simulacao/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ section: "co", level, useSources }),
+        body: JSON.stringify({ section: "co", level, count, useSources }),
       });
       const data = (await res.json()) as { items?: TcfSimAudioItem[]; error?: string };
       if (!res.ok || !data.items) {
@@ -315,10 +316,20 @@ function CoSimulation({
         <div>
           <h3 className="type-title-medium">Sessão de Áudios · Compréhension Orale</h3>
           <p className="text-on-surface-variant type-body-small">
-            5 faixas em francês no estilo TCF Canada. No modo Exame real, cada áudio toca apenas 1 vez.
+            {count} faixas em francês no estilo TCF Canada. No modo Exame real, cada áudio toca apenas 1 vez.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <select
+            aria-label="Quantidade de questões CO"
+            value={count}
+            onChange={(e) => setCount(Number(e.target.value) as 5 | 15 | 39)}
+            className="h-9 rounded-xl border border-outline bg-surface-container-lowest px-3 type-label-medium"
+          >
+            <option value={5}>5 questões (rápido)</option>
+            <option value={15}>15 questões (médio)</option>
+            <option value={39}>39 questões (oficial)</option>
+          </select>
           <label className="flex cursor-pointer items-center gap-2 type-body-small">
             <input
               type="checkbox"
@@ -343,7 +354,7 @@ function CoSimulation({
       {loading && (
         <AiGeneratingState
           title="Preparando sessão de Compreensão Oral…"
-          subtitle="Gerando 5 áudios em francês e questões no formato oficial do TCF Canada."
+          subtitle={`Gerando ${count} áudios em francês e questões no formato oficial do TCF Canada.`}
         />
       )}
 
@@ -524,6 +535,7 @@ function CeSimulation({
 }) {
   const [items, setItems] = useState<TcfSimReadItem[]>([]);
   const [answers, setAnswers] = useState<number[]>([]);
+  const [count, setCount] = useState<5 | 15 | 39>(5);
   const [finished, setFinished] = useState(false);
   const [secLeft, setSecLeft] = useState(20 * 60);
   const [timerActive, setTimerActive] = useState(false);
@@ -547,7 +559,7 @@ function CeSimulation({
       const res = await fetch("/api/simulacao/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ section: "ce", level, useSources }),
+        body: JSON.stringify({ section: "ce", level, count, useSources }),
       });
       const data = (await res.json()) as { items?: TcfSimReadItem[]; error?: string };
       if (!res.ok || !data.items) {
@@ -556,7 +568,7 @@ function CeSimulation({
       }
       setItems(data.items);
       setAnswers(new Array(data.items.length).fill(-1));
-      setSecLeft(20 * 60);
+      setSecLeft((count === 39 ? 60 : count === 15 ? 30 : 20) * 60);
       setTimerActive(true);
     } catch {
       setError("Erro de rede ao gerar sessão.");
@@ -600,10 +612,20 @@ function CeSimulation({
         <div>
           <h2 className="type-title-medium">Sessão de Leitura (Compréhension Écrite)</h2>
           <p className="text-on-surface-variant type-body-small">
-            5 textos autênticos no estilo TCF Canada com QCM, nota estimada (0–699) e tradução comentada.
+            {count} textos autênticos no estilo TCF Canada com QCM, nota estimada (0–699) e tradução comentada.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <select
+            aria-label="Quantidade de questões CE"
+            value={count}
+            onChange={(e) => setCount(Number(e.target.value) as 5 | 15 | 39)}
+            className="h-9 rounded-xl border border-outline bg-surface-container-lowest px-3 type-label-medium"
+          >
+            <option value={5}>5 textos (rápido)</option>
+            <option value={15}>15 textos (médio)</option>
+            <option value={39}>39 textos (oficial)</option>
+          </select>
           {items.length > 0 && (
             <span className="rounded-full bg-surface-container px-3 py-1.5 type-label-large tabular">
               {mm}:{ss}
@@ -624,7 +646,7 @@ function CeSimulation({
       {loading && (
         <AiGeneratingState
           title="Preparando sua bateria de Compreensão Escrita…"
-          subtitle="Gerando 5 textos autênticos em francês e questões no formato do TCF Canada."
+          subtitle={`Gerando ${count} textos autênticos em francês e questões no formato do TCF Canada.`}
         />
       )}
 
@@ -796,6 +818,10 @@ function EoSimulation({
   const [interviewInput, setInterviewInput] = useState("");
   const [interviewLoading, setInterviewLoading] = useState(false);
 
+  // Transcrição via IA (Whisper / Gemini)
+  const [audioBlobs, setAudioBlobs] = useState<(Blob | null)[]>([null, null, null]);
+  const [transcribing, setTranscribing] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -838,6 +864,8 @@ function EoSimulation({
       setTranscripts(["", "", ""]);
       setEvals([null, null, null]);
       setAudioUrls([null, null, null]);
+      setAudioBlobs([null, null, null]);
+      setInterviewTurns([]);
       setTimerPhase("idle");
     } catch {
       setError("Erro de rede ao gerar sessão.");
@@ -868,6 +896,7 @@ function EoSimulation({
         const blob = new Blob(chunksRef.current, { type: "audio/webm" });
         const url = URL.createObjectURL(blob);
         setAudioUrls((prev) => prev.map((u, i) => (i === activeIdx ? url : u)));
+        setAudioBlobs((prev) => prev.map((b, i) => (i === activeIdx ? blob : b)));
       };
       recorderRef.current = recorder;
       recorder.start();
@@ -912,6 +941,29 @@ function EoSimulation({
       }
     };
     rec.start();
+  }
+
+  async function transcribeRecording() {
+    const blob = audioBlobs[activeIdx];
+    if (!blob || transcribing) return;
+    setError(null);
+    setTranscribing(true);
+    try {
+      const form = new FormData();
+      form.append("audio", blob, `tache-${activeIdx + 1}.webm`);
+      const res = await fetch("/api/simulacao/transcribe", { method: "POST", body: form });
+      const data = (await res.json()) as { text?: string; error?: string };
+      if (!res.ok || !data.text) {
+        setError(data.error ?? "Não foi possível transcrever a gravação.");
+        return;
+      }
+      setTranscripts((prev) => prev.map((t, i) => (i === activeIdx ? `${t}${t ? "\n" : ""}${data.text}` : t)));
+      onNotify("Gravação transcrita automaticamente em francês.");
+    } catch {
+      setError("Erro de rede ao transcrever gravação.");
+    } finally {
+      setTranscribing(false);
+    }
   }
 
   async function evaluateCurrent() {
@@ -1149,11 +1201,23 @@ function EoSimulation({
             </div>
 
             {audioUrls[activeIdx] && (
-              <div className="mt-3 flex items-center gap-3 rounded-xl bg-surface-container-low px-3 py-2">
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-surface-container-low px-3 py-2">
                 <span className="type-label-medium text-on-surface-variant">Sua gravação:</span>
-                <audio controls src={audioUrls[activeIdx]!} className="h-9 flex-1" />
+                <audio controls src={audioUrls[activeIdx]!} className="h-9 min-w-[180px] flex-1" />
+                {audioBlobs[activeIdx] && (
+                  <Button
+                    variant="tonal"
+                    icon="transcribe"
+                    disabled={transcribing}
+                    onClick={transcribeRecording}
+                  >
+                    {transcribing ? "Transcrevendo…" : "Transcrever gravação (IA)"}
+                  </Button>
+                )}
               </div>
             )}
+
+            <TcfConnectorsGuide tache={current.tache} />
 
             {current.b2_tips.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
@@ -1488,6 +1552,8 @@ function EeSimulation({
             <p className="mt-2 type-body-large">{current.prompt_fr}</p>
             <p className="mt-1 text-on-surface-variant type-body-small">{current.instructions_pt}</p>
 
+            <TcfConnectorsGuide tache={current.tache} />
+
             <div className="mt-4 flex items-center justify-between">
               <span className="type-label-medium text-on-surface-variant">Seu texto em francês</span>
               <span
@@ -1541,6 +1607,25 @@ function EvalBox({ result }: { result: TcfSimEvalResult }) {
         </p>
         {result.errors.length > 0 && <Chip tone="success">Erros salvos no Caderno de erros</Chip>}
       </div>
+      {result.criteria_breakdown && result.criteria_breakdown.length > 0 && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {result.criteria_breakdown.map((c) => (
+            <div key={c.name} className="rounded-xl bg-surface-container-lowest p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="type-label-medium">{c.name}</span>
+                <span className="type-label-large text-primary tabular">{c.score}/20</span>
+              </div>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-container-high">
+                <div
+                  className="h-full rounded-full bg-primary"
+                  style={{ width: `${Math.min(100, Math.round((c.score / 20) * 100))}%` }}
+                />
+              </div>
+              {c.comment && <p className="mt-1 text-on-surface-variant type-body-small">{c.comment}</p>}
+            </div>
+          ))}
+        </div>
+      )}
       <p className="type-body-medium">{result.feedback_pt}</p>
       <div className="rounded-xl bg-surface-container-lowest p-3">
         <p className="mb-1 type-label-large text-primary">Versão sugerida</p>
@@ -1559,5 +1644,43 @@ function EvalBox({ result }: { result: TcfSimEvalResult }) {
         </ul>
       )}
     </div>
+  );
+}
+
+const CONNECTORS_BY_TACHE: Record<1 | 2 | 3, { group: string; phrases: string[] }[]> = {
+  1: [
+    { group: "Abertura / Apresentação", phrases: ["Je m'appelle…", "Actuellement, je travaille comme…", "Depuis deux ans…"] },
+    { group: "E-mail / Mensagem curta", phrases: ["Je vous écris afin de…", "N'hésitez pas à me contacter.", "Dans l'attente de votre réponse…"] },
+  ],
+  2: [
+    { group: "Cortesia & Perguntas (Tâche 2)", phrases: ["Pourriez-vous me préciser… ?", "Est-il possible de… ?", "Quelles sont les conditions pour… ?", "J'aimerais savoir si…"] },
+    { group: "Reagindo na interação", phrases: ["C'est entendu, merci beaucoup.", "Et concernant le tarif / les horaires… ?"] },
+  ],
+  3: [
+    { group: "Introduzir & Estruturar", phrases: ["À mon avis…", "Il convient de souligner que…", "Tout d'abord… Ensuite… Enfin…"] },
+    { group: "Contraste & Conclusão B2–C1", phrases: ["En revanche / Néanmoins…", "Bien que (+ subjonctif)…", "Pour conclure, je suis convaincu(e) que…"] },
+  ],
+};
+
+function TcfConnectorsGuide({ tache }: { tache: 1 | 2 | 3 }) {
+  const groups = CONNECTORS_BY_TACHE[tache];
+  return (
+    <details className="mt-3 rounded-2xl border border-outline-variant/70 bg-surface-container-low px-3.5 py-2.5">
+      <summary className="cursor-pointer type-label-medium text-primary">
+        Guia rápido de conectores e fórmulas B2–C1 (Tâche {tache})
+      </summary>
+      <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+        {groups.map((g) => (
+          <div key={g.group}>
+            <p className="mb-1 type-label-small text-on-surface-variant">{g.group}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {g.phrases.map((p) => (
+                <Chip key={p}>{p}</Chip>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }
